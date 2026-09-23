@@ -15,11 +15,14 @@ import {
 import { StatusBar } from "expo-status-bar";
 import {
   AudioModule,
+  AudioQuality,
+  IOSOutputFormat,
   RecordingPresets,
   setAudioModeAsync,
   useAudioRecorder,
   useAudioRecorderState,
 } from "expo-audio";
+import { transcribeRecordedRecipe } from "./src/services/transcription";
 
 type LanguageOption = {
   code: string;
@@ -43,6 +46,22 @@ type RecipeDraft = {
   pairing: string;
 };
 
+const MEALME_RECORDING_OPTIONS = {
+  ...RecordingPresets.HIGH_QUALITY,
+  sampleRate: 16000,
+  numberOfChannels: 1,
+  bitRate: 256000,
+  ios: {
+    ...RecordingPresets.HIGH_QUALITY.ios,
+    extension: ".wav",
+    outputFormat: IOSOutputFormat.LINEARPCM,
+    audioQuality: AudioQuality.MAX,
+    linearPCMBitDepth: 16,
+    linearPCMIsBigEndian: false,
+    linearPCMIsFloat: false,
+  },
+};
+
 const EMPTY_RECIPE: RecipeDraft = {
   title: "",
   ingredients: [],
@@ -58,7 +77,7 @@ const formatDuration = (milliseconds = 0) => {
 };
 
 export default function App() {
-  const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+  const recorder = useAudioRecorder(MEALME_RECORDING_OPTIONS);
   const recorderState = useAudioRecorderState(recorder, 200);
 
   const [audioUri, setAudioUri] = useState<string | null>(null);
@@ -74,6 +93,8 @@ export default function App() {
   );
   const [isDetectingLanguage, setIsDetectingLanguage] = useState(false);
   const [languagePickerOpen, setLanguagePickerOpen] = useState(false);
+  const [isAuthenticated] = useState(false);
+  const [transcriptionError, setTranscriptionError] = useState<string | null>(null);
 
   const transcriptVersion = useRef(0);
 
@@ -144,6 +165,7 @@ export default function App() {
       setRecipe(EMPTY_RECIPE);
       setGeneratedFrom("");
       setTranscript("");
+      setTranscriptionError(null);
       setDetectedLanguage(null);
       setIsDetectingLanguage(false);
 
@@ -165,19 +187,35 @@ export default function App() {
         return;
       }
 
-      // STT remains isolated for the next loop. Auto-detect enters a real
-      // "detecting" state here and will be resolved by applyTranscriptionResult.
+      setTranscriptionError(null);
       setIsTranscribing(true);
+
       if (selectedLanguage.code === "auto") {
         setIsDetectingLanguage(true);
       }
 
-      setTimeout(() => {
-        applyTranscriptionResult(
-          "Your recorded recipe transcript will appear here after the speech-to-text service is connected. For now, type or paste a recipe here to test editing and regeneration."
+      try {
+        const result = await transcribeRecordedRecipe(
+          uri,
+          selectedLanguage.code === "auto" ? undefined : selectedLanguage.locale
         );
+
+        const detectedCode = result.locale.split("-")[0];
+        applyTranscriptionResult(result.transcript, detectedCode);
+      } catch (error) {
+        setIsDetectingLanguage(false);
+        const message =
+          error instanceof Error
+            ? error.message
+            : "MealMe couldn't transcribe this recording.";
+        setTranscriptionError(message);
+        Alert.alert(
+          "Couldn't transcribe this recipe",
+          `${message}\n\nYou can re-record or type the recipe manually.`
+        );
+      } finally {
         setIsTranscribing(false);
-      }, 600);
+      }
     } catch {
       Alert.alert("Couldn't stop recording", "Please try again.");
     }
@@ -221,6 +259,7 @@ export default function App() {
     setTranscript("");
     setGeneratedFrom("");
     setRecipe(EMPTY_RECIPE);
+    setTranscriptionError(null);
     setDetectedLanguage(null);
     setIsDetectingLanguage(false);
   };
@@ -370,6 +409,18 @@ export default function App() {
             ) : null}
           </View>
 
+          {transcriptionError ? (
+            <View style={styles.transcriptionErrorCard}>
+              <Text style={styles.transcriptionErrorTitle}>Transcription needs help</Text>
+              <Text style={styles.transcriptionErrorText}>
+                {transcriptionError}
+              </Text>
+              <Text style={styles.transcriptionErrorHint}>
+                Re-record, choose a language manually, or type the transcript below.
+              </Text>
+            </View>
+          ) : null}
+
           <TextInput
             value={transcript}
             onChangeText={handleTranscriptChange}
@@ -433,15 +484,29 @@ export default function App() {
 
               <Pressable
                 style={styles.saveButton}
-                onPress={() =>
+                onPress={() => {
+                  if (!isAuthenticated) {
+                    Alert.alert(
+                      "Sign in to save",
+                      "You can record and generate recipes without an account. Sign in is only required when you want to save a recipe to your library."
+                    );
+                    return;
+                  }
+
                   Alert.alert(
-                    "Next loop",
-                    "Saving to the personal recipe library is the next locked behavior."
-                  )
-                }
+                    "Library loop",
+                    "Recipe persistence will be connected in the library loop."
+                  );
+                }}
               >
                 <Text style={styles.saveButtonText}>Save to library</Text>
               </Pressable>
+
+              {!isAuthenticated ? (
+                <Text style={styles.guestSaveNote}>
+                  No account needed to record. Sign in only when you save.
+                </Text>
+              ) : null}
             </View>
           ) : null}
         </ScrollView>
@@ -621,6 +686,31 @@ const styles = StyleSheet.create({
   },
   sectionTitle: { fontSize: 19, fontWeight: "800", color: "#2C241F" },
   secondaryAction: { fontSize: 14, color: "#A65C3A", fontWeight: "800" },
+  transcriptionErrorCard: {
+    marginBottom: 10,
+    padding: 14,
+    borderRadius: 16,
+    backgroundColor: "#FFF1E8",
+    borderWidth: 1,
+    borderColor: "#E7C5B3",
+  },
+  transcriptionErrorTitle: {
+    color: "#8A442A",
+    fontSize: 13,
+    fontWeight: "900",
+  },
+  transcriptionErrorText: {
+    marginTop: 5,
+    color: "#6F5143",
+    fontSize: 12,
+    lineHeight: 17,
+  },
+  transcriptionErrorHint: {
+    marginTop: 6,
+    color: "#8B7569",
+    fontSize: 11,
+    lineHeight: 16,
+  },
   transcriptInput: {
     minHeight: 180,
     backgroundColor: "#FFF9F0",
@@ -682,6 +772,13 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   saveButtonText: { color: "#2C241F", fontWeight: "900" },
+  guestSaveNote: {
+    marginTop: 9,
+    color: "#D8C6B8",
+    fontSize: 11,
+    lineHeight: 16,
+    textAlign: "center",
+  },
   recordingScreen: { flex: 1, backgroundColor: "#F8F2E8" },
   recordingInner: {
     flex: 1,
