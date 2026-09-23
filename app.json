@@ -1,0 +1,24 @@
+{
+  "expo": {
+    "name": "MealMe",
+    "slug": "mealme",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.shikhakhandelwalm.mealme"
+    },
+    "android": {
+      "package": "com.shikhakhandelwalm.mealme"
+    },
+    "plugins": [
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Allow MealMe to record recipes you want to save."
+        }
+      ]
+    ]
+  }
+}
