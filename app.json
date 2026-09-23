@@ -18,6 +18,13 @@
         {
           "microphonePermission": "Allow MealMe to record recipes you want to save."
         }
+      ],
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "Allow MealMe to hear recipes you record.",
+          "speechRecognitionPermission": "Allow MealMe to turn spoken recipes into text."
+        }
       ]
     ]
   }
