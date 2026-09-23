@@ -3,6 +3,7 @@ import {
   Alert,
   KeyboardAvoidingView,
   Modal,
+  NativeModules,
   Platform,
   Pressable,
   SafeAreaView,
@@ -22,7 +23,6 @@ import {
   useAudioRecorder,
   useAudioRecorderState,
 } from "expo-audio";
-import { transcribeRecordedRecipe } from "./src/services/transcription";
 
 type LanguageOption = {
   code: string;
@@ -119,6 +119,7 @@ export default function App() {
   const [activeView, setActiveView] = useState<"capture" | "library">("capture");
   const [selectedSeedRecipe, setSelectedSeedRecipe] = useState<SeedRecipe | null>(null);
   const [transcriptionError, setTranscriptionError] = useState<string | null>(null);
+  const [isExpoGoFallback, setIsExpoGoFallback] = useState(false);
 
   const transcriptVersion = useRef(0);
 
@@ -190,6 +191,7 @@ export default function App() {
       setGeneratedFrom("");
       setTranscript("");
       setTranscriptionError(null);
+      setIsExpoGoFallback(false);
       setDetectedLanguage(null);
       setIsDetectingLanguage(false);
 
@@ -212,6 +214,22 @@ export default function App() {
       }
 
       setTranscriptionError(null);
+
+      const nativeSpeechAvailable = Boolean(
+        (NativeModules as Record<string, unknown>).ExpoSpeechRecognition
+      );
+
+      if (!nativeSpeechAvailable) {
+        // Expo Go intentionally does not include our custom native STT module.
+        // Keep the rest of MealMe fully testable: recording, transcript editing,
+        // generate/regenerate, auth gate and library.
+        setIsExpoGoFallback(true);
+        setIsDetectingLanguage(false);
+        setIsTranscribing(false);
+        return;
+      }
+
+      setIsExpoGoFallback(false);
       setIsTranscribing(true);
 
       if (selectedLanguage.code === "auto") {
@@ -219,6 +237,7 @@ export default function App() {
       }
 
       try {
+        const { transcribeRecordedRecipe } = require("./src/services/transcription");
         const result = await transcribeRecordedRecipe(
           uri,
           selectedLanguage.code === "auto" ? undefined : selectedLanguage.locale
@@ -284,6 +303,7 @@ export default function App() {
     setGeneratedFrom("");
     setRecipe(EMPTY_RECIPE);
     setTranscriptionError(null);
+    setIsExpoGoFallback(false);
     setDetectedLanguage(null);
     setIsDetectingLanguage(false);
   };
@@ -554,6 +574,16 @@ export default function App() {
               </Pressable>
             ) : null}
           </View>
+
+          {isExpoGoFallback ? (
+            <View style={styles.previewModeCard}>
+              <Text style={styles.previewModeTitle}>Expo Go · UI test mode</Text>
+              <Text style={styles.previewModeText}>
+                Recording worked. Native speech-to-text is intentionally skipped in
+                Expo Go. Type or paste the transcript below to test the complete UI flow.
+              </Text>
+            </View>
+          ) : null}
 
           {transcriptionError ? (
             <View style={styles.transcriptionErrorCard}>
@@ -960,6 +990,25 @@ const styles = StyleSheet.create({
   },
   sectionTitle: { fontSize: 19, fontWeight: "800", color: "#2C241F" },
   secondaryAction: { fontSize: 14, color: "#A65C3A", fontWeight: "800" },
+  previewModeCard: {
+    marginBottom: 10,
+    padding: 14,
+    borderRadius: 16,
+    backgroundColor: "#F4EEE5",
+    borderWidth: 1,
+    borderColor: "#DCCDBB",
+  },
+  previewModeTitle: {
+    color: "#6D4A39",
+    fontSize: 13,
+    fontWeight: "900",
+  },
+  previewModeText: {
+    marginTop: 5,
+    color: "#74675E",
+    fontSize: 12,
+    lineHeight: 18,
+  },
   transcriptionErrorCard: {
     marginBottom: 10,
     padding: 14,
