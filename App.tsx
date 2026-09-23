@@ -46,6 +46,27 @@ type RecipeDraft = {
   pairing: string;
 };
 
+type SeedRecipe = {
+  id: string;
+  title: string;
+  culture: string;
+  description: string;
+  accent: string;
+};
+
+const SEED_RECIPES: SeedRecipe[] = [
+  { id: "1", title: "Chana Masala", culture: "India", description: "Spiced chickpeas with tomato, onion and warming masala.", accent: "North Indian" },
+  { id: "2", title: "Tortilla Española", culture: "Spain", description: "Classic potato and egg tortilla cooked slowly until tender.", accent: "Spanish" },
+  { id: "3", title: "Miso Soup", culture: "Japan", description: "A light savory broth with miso, tofu and scallions.", accent: "Japanese" },
+  { id: "4", title: "Shakshuka", culture: "North Africa / Middle East", description: "Eggs gently cooked in a spiced tomato and pepper sauce.", accent: "Regional" },
+  { id: "5", title: "Jollof Rice", culture: "West Africa", description: "Tomato-pepper rice with bold seasoning and deep flavor.", accent: "West African" },
+  { id: "6", title: "Pho Gà", culture: "Vietnam", description: "Fragrant chicken noodle soup with herbs and aromatics.", accent: "Vietnamese" },
+  { id: "7", title: "Arepas", culture: "Venezuela / Colombia", description: "Cornmeal cakes served split and filled or topped.", accent: "Latin American" },
+  { id: "8", title: "Greek Village Salad", culture: "Greece", description: "Tomato, cucumber, olives and feta with olive oil.", accent: "Greek" },
+  { id: "9", title: "Feijoada", culture: "Brazil", description: "Slow-cooked black beans with a rich, comforting base.", accent: "Brazilian" },
+  { id: "10", title: "Nimbu Pani", culture: "India", description: "Fresh lemon, sugar, salt and ice in a casual family-style drink.", accent: "Indian" },
+];
+
 const MEALME_RECORDING_OPTIONS = {
   ...RecordingPresets.HIGH_QUALITY,
   sampleRate: 16000,
@@ -93,7 +114,10 @@ export default function App() {
   );
   const [isDetectingLanguage, setIsDetectingLanguage] = useState(false);
   const [languagePickerOpen, setLanguagePickerOpen] = useState(false);
-  const [isAuthenticated] = useState(false);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [activeView, setActiveView] = useState<"capture" | "library">("capture");
+  const [selectedSeedRecipe, setSelectedSeedRecipe] = useState<SeedRecipe | null>(null);
   const [transcriptionError, setTranscriptionError] = useState<string | null>(null);
 
   const transcriptVersion = useRef(0);
@@ -313,11 +337,20 @@ export default function App() {
               <Text style={styles.brand}>MealMe</Text>
               <Text style={styles.tagline}>Recipes worth remembering.</Text>
             </View>
-            <View style={styles.libraryChip}>
-              <Text style={styles.libraryChipText}>Library</Text>
-            </View>
+            <Pressable
+              style={styles.libraryChip}
+              onPress={() =>
+                setActiveView(activeView === "capture" ? "library" : "capture")
+              }
+            >
+              <Text style={styles.libraryChipText}>
+                {activeView === "capture" ? "Library" : "Record"}
+              </Text>
+            </Pressable>
           </View>
 
+          {activeView === "capture" ? (
+          <>
           <View style={styles.heroCard}>
             <Text style={styles.eyebrow}>CAPTURE A RECIPE</Text>
             <Text style={styles.heroTitle}>
@@ -355,6 +388,36 @@ export default function App() {
               </Text>
             )}
           </View>
+
+          </>
+
+          ) : (
+            <View>
+              <View style={styles.libraryHeaderBlock}>
+                <Text style={styles.eyebrow}>YOUR RECIPE LIBRARY</Text>
+                <Text style={styles.libraryTitle}>A world of recipes, in one place.</Text>
+                <Text style={styles.librarySubtitle}>
+                  These 10 starter recipes are here to preview the library experience.
+                  Your own saved recipes will live here after sign-in.
+                </Text>
+              </View>
+
+              <View style={styles.seedGrid}>
+                {SEED_RECIPES.map((item) => (
+                  <Pressable
+                    key={item.id}
+                    style={styles.seedCard}
+                    onPress={() => setSelectedSeedRecipe(item)}
+                  >
+                    <Text style={styles.seedCulture}>{item.culture}</Text>
+                    <Text style={styles.seedTitle}>{item.title}</Text>
+                    <Text style={styles.seedDescription}>{item.description}</Text>
+                    <Text style={styles.seedOpen}>View recipe →</Text>
+                  </Pressable>
+                ))}
+              </View>
+            </View>
+          )}
 
           <Modal
             visible={languagePickerOpen}
@@ -400,6 +463,89 @@ export default function App() {
             </Pressable>
           </Modal>
 
+          <Modal
+            visible={authModalOpen}
+            animationType="slide"
+            transparent
+            onRequestClose={() => setAuthModalOpen(false)}
+          >
+            <Pressable
+              style={styles.modalBackdrop}
+              onPress={() => setAuthModalOpen(false)}
+            >
+              <Pressable style={styles.authSheet} onPress={() => {}}>
+                <View style={styles.sheetHandle} />
+                <Text style={styles.sheetTitle}>Save your recipe</Text>
+                <Text style={styles.sheetSubtitle}>
+                  Recording is always available without an account. Sign in only when
+                  you want to keep recipes in your personal library.
+                </Text>
+
+                <Pressable
+                  style={styles.appleButton}
+                  onPress={() => {
+                    setIsAuthenticated(true);
+                    setAuthModalOpen(false);
+                    Alert.alert(
+                      "Apple sign-in preview",
+                      "The UI flow is ready. Native Apple authentication will be connected in the auth loop."
+                    );
+                  }}
+                >
+                  <Text style={styles.appleButtonText}>  Continue with Apple</Text>
+                </Pressable>
+
+                <Pressable
+                  style={styles.googleButton}
+                  onPress={() => {
+                    setIsAuthenticated(true);
+                    setAuthModalOpen(false);
+                    Alert.alert(
+                      "Google sign-in preview",
+                      "The UI flow is ready. Google authentication will be connected in the auth loop."
+                    );
+                  }}
+                >
+                  <Text style={styles.googleButtonText}>G  Continue with Google</Text>
+                </Pressable>
+
+                <Text style={styles.authFootnote}>
+                  No email/password form in the MVP unless we decide we actually need it.
+                </Text>
+              </Pressable>
+            </Pressable>
+          </Modal>
+
+          <Modal
+            visible={selectedSeedRecipe !== null}
+            animationType="slide"
+            transparent
+            onRequestClose={() => setSelectedSeedRecipe(null)}
+          >
+            <Pressable
+              style={styles.modalBackdrop}
+              onPress={() => setSelectedSeedRecipe(null)}
+            >
+              <Pressable style={styles.recipeDetailSheet} onPress={() => {}}>
+                <View style={styles.sheetHandle} />
+                <Text style={styles.seedCulture}>{selectedSeedRecipe?.culture}</Text>
+                <Text style={styles.recipeDetailTitle}>{selectedSeedRecipe?.title}</Text>
+                <Text style={styles.recipeDetailBody}>{selectedSeedRecipe?.description}</Text>
+                <Text style={styles.recipeDetailMeta}>
+                  Starter content · {selectedSeedRecipe?.accent}
+                </Text>
+                <Pressable
+                  style={styles.closeDetailButton}
+                  onPress={() => setSelectedSeedRecipe(null)}
+                >
+                  <Text style={styles.closeDetailText}>Close</Text>
+                </Pressable>
+              </Pressable>
+            </Pressable>
+          </Modal>
+
+          {activeView === "capture" ? (
+          <>
           <View style={styles.sectionHeader}>
             <Text style={styles.sectionTitle}>Transcript</Text>
             {audioUri ? (
@@ -486,10 +632,7 @@ export default function App() {
                 style={styles.saveButton}
                 onPress={() => {
                   if (!isAuthenticated) {
-                    Alert.alert(
-                      "Sign in to save",
-                      "You can record and generate recipes without an account. Sign in is only required when you want to save a recipe to your library."
-                    );
+                    setAuthModalOpen(true);
                     return;
                   }
 
@@ -508,6 +651,8 @@ export default function App() {
                 </Text>
               ) : null}
             </View>
+          ) : null}
+          </>
           ) : null}
         </ScrollView>
       </KeyboardAvoidingView>
@@ -541,6 +686,58 @@ const styles = StyleSheet.create({
     backgroundColor: "#FFF9F0",
   },
   libraryChipText: { color: "#4E433B", fontWeight: "700" },
+  libraryHeaderBlock: {
+    marginBottom: 18,
+  },
+  libraryTitle: {
+    marginTop: 8,
+    fontSize: 29,
+    lineHeight: 34,
+    fontWeight: "900",
+    color: "#2C241F",
+    letterSpacing: -0.8,
+  },
+  librarySubtitle: {
+    marginTop: 9,
+    color: "#75675E",
+    fontSize: 14,
+    lineHeight: 21,
+  },
+  seedGrid: {
+    gap: 12,
+  },
+  seedCard: {
+    backgroundColor: "#FFF9F0",
+    borderWidth: 1,
+    borderColor: "#E8DDCE",
+    borderRadius: 20,
+    padding: 18,
+  },
+  seedCulture: {
+    color: "#A65C3A",
+    fontSize: 11,
+    fontWeight: "900",
+    letterSpacing: 0.8,
+    textTransform: "uppercase",
+  },
+  seedTitle: {
+    marginTop: 7,
+    color: "#2C241F",
+    fontSize: 21,
+    fontWeight: "900",
+  },
+  seedDescription: {
+    marginTop: 6,
+    color: "#74675E",
+    fontSize: 13,
+    lineHeight: 19,
+  },
+  seedOpen: {
+    marginTop: 12,
+    color: "#A65C3A",
+    fontWeight: "800",
+    fontSize: 12,
+  },
   heroCard: {
     backgroundColor: "#FFF9F0",
     borderRadius: 28,
@@ -647,6 +844,83 @@ const styles = StyleSheet.create({
     marginBottom: 18,
   },
   sheetTitle: { fontSize: 22, fontWeight: "900", color: "#2C241F" },
+  authSheet: {
+    backgroundColor: "#FFF9F0",
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    paddingHorizontal: 22,
+    paddingTop: 10,
+    paddingBottom: 34,
+  },
+  appleButton: {
+    marginTop: 8,
+    backgroundColor: "#111111",
+    borderRadius: 15,
+    paddingVertical: 15,
+    alignItems: "center",
+  },
+  appleButtonText: {
+    color: "#FFFFFF",
+    fontWeight: "800",
+    fontSize: 15,
+  },
+  googleButton: {
+    marginTop: 10,
+    backgroundColor: "#FFFFFF",
+    borderRadius: 15,
+    borderWidth: 1,
+    borderColor: "#DDD0C0",
+    paddingVertical: 15,
+    alignItems: "center",
+  },
+  googleButtonText: {
+    color: "#2C241F",
+    fontWeight: "800",
+    fontSize: 15,
+  },
+  authFootnote: {
+    marginTop: 13,
+    textAlign: "center",
+    color: "#8B7B70",
+    fontSize: 11,
+    lineHeight: 16,
+  },
+  recipeDetailSheet: {
+    backgroundColor: "#FFF9F0",
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    paddingHorizontal: 22,
+    paddingTop: 10,
+    paddingBottom: 34,
+  },
+  recipeDetailTitle: {
+    marginTop: 8,
+    color: "#2C241F",
+    fontSize: 28,
+    fontWeight: "900",
+  },
+  recipeDetailBody: {
+    marginTop: 10,
+    color: "#6F6157",
+    fontSize: 15,
+    lineHeight: 22,
+  },
+  recipeDetailMeta: {
+    marginTop: 14,
+    color: "#9A887A",
+    fontSize: 12,
+  },
+  closeDetailButton: {
+    marginTop: 22,
+    backgroundColor: "#2C241F",
+    borderRadius: 15,
+    paddingVertical: 14,
+    alignItems: "center",
+  },
+  closeDetailText: {
+    color: "#FFF9F0",
+    fontWeight: "900",
+  },
   sheetSubtitle: {
     marginTop: 5,
     marginBottom: 16,
