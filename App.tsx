@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
   SafeAreaView,
@@ -19,6 +20,21 @@ import {
   useAudioRecorder,
   useAudioRecorderState,
 } from "expo-audio";
+
+type LanguageOption = {
+  code: string;
+  label: string;
+  locale?: string;
+};
+
+const LANGUAGE_OPTIONS: LanguageOption[] = [
+  { code: "auto", label: "Auto detect" },
+  { code: "en", label: "English", locale: "en-US" },
+  { code: "hi", label: "Hindi", locale: "hi-IN" },
+  { code: "es", label: "Spanish", locale: "es-ES" },
+  { code: "fr", label: "French", locale: "fr-FR" },
+  { code: "pa", label: "Punjabi", locale: "pa-IN" },
+];
 
 type RecipeDraft = {
   title: string;
@@ -50,6 +66,14 @@ export default function App() {
   const [generatedFrom, setGeneratedFrom] = useState("");
   const [recipe, setRecipe] = useState<RecipeDraft>(EMPTY_RECIPE);
   const [isTranscribing, setIsTranscribing] = useState(false);
+  const [selectedLanguage, setSelectedLanguage] = useState<LanguageOption>(
+    LANGUAGE_OPTIONS[0]
+  );
+  const [detectedLanguage, setDetectedLanguage] = useState<LanguageOption | null>(
+    null
+  );
+  const [isDetectingLanguage, setIsDetectingLanguage] = useState(false);
+  const [languagePickerOpen, setLanguagePickerOpen] = useState(false);
 
   const transcriptVersion = useRef(0);
 
@@ -83,12 +107,45 @@ export default function App() {
     return "Recipe is up to date";
   }, [hasGeneratedRecipe, transcriptChangedAfterGeneration]);
 
+  const languageDisplay = useMemo(() => {
+    if (selectedLanguage.code !== "auto") return selectedLanguage.label;
+    if (isDetectingLanguage) return "Detecting language…";
+    if (detectedLanguage) return `${detectedLanguage.label} detected`;
+    return "Auto detect";
+  }, [selectedLanguage, detectedLanguage, isDetectingLanguage]);
+
+  const chooseLanguage = (language: LanguageOption) => {
+    setSelectedLanguage(language);
+    setDetectedLanguage(null);
+    setIsDetectingLanguage(false);
+    setLanguagePickerOpen(false);
+  };
+
+  // This is the contract the STT layer will call in the next loop.
+  // The transcript stays untouched; detected language is metadata only.
+  const applyTranscriptionResult = (
+    text: string,
+    detectedCode?: string
+  ) => {
+    setTranscript(text);
+
+    if (selectedLanguage.code === "auto") {
+      const detected = LANGUAGE_OPTIONS.find(
+        (language) => language.code === detectedCode
+      );
+      setDetectedLanguage(detected ?? null);
+      setIsDetectingLanguage(false);
+    }
+  };
+
   const startRecording = async () => {
     try {
       setAudioUri(null);
       setRecipe(EMPTY_RECIPE);
       setGeneratedFrom("");
       setTranscript("");
+      setDetectedLanguage(null);
+      setIsDetectingLanguage(false);
 
       await recorder.prepareToRecordAsync();
       recorder.record();
@@ -108,13 +165,16 @@ export default function App() {
         return;
       }
 
-      // Loop 1 deliberately stops here:
-      // audio capture is real; STT is isolated behind this temporary placeholder.
-      // In the next loop we will connect a multilingual transcription provider.
+      // STT remains isolated for the next loop. Auto-detect enters a real
+      // "detecting" state here and will be resolved by applyTranscriptionResult.
       setIsTranscribing(true);
+      if (selectedLanguage.code === "auto") {
+        setIsDetectingLanguage(true);
+      }
+
       setTimeout(() => {
-        setTranscript(
-          "Your recorded recipe transcript will appear here after the speech-to-text service is connected. For this first loop, type or paste a recipe here to test editing and regeneration."
+        applyTranscriptionResult(
+          "Your recorded recipe transcript will appear here after the speech-to-text service is connected. For now, type or paste a recipe here to test editing and regeneration."
         );
         setIsTranscribing(false);
       }, 600);
@@ -161,6 +221,8 @@ export default function App() {
     setTranscript("");
     setGeneratedFrom("");
     setRecipe(EMPTY_RECIPE);
+    setDetectedLanguage(null);
+    setIsDetectingLanguage(false);
   };
 
   if (recorderState.isRecording) {
@@ -180,6 +242,13 @@ export default function App() {
             Capture the recipe naturally. MealMe will preserve the conversation
             before structuring it.
           </Text>
+          <View style={styles.recordingLanguagePill}>
+            <Text style={styles.recordingLanguageText}>
+              {selectedLanguage.code === "auto"
+                ? "Language · Auto detect"
+                : `Language · ${selectedLanguage.label}`}
+            </Text>
+          </View>
           <Pressable style={styles.stopButton} onPress={stopRecording}>
             <View style={styles.stopIcon} />
             <Text style={styles.stopButtonText}>Stop</Text>
@@ -224,8 +293,73 @@ export default function App() {
               <Text style={styles.micIcon}>●</Text>
             </Pressable>
             <Text style={styles.tapLabel}>Tap to record</Text>
-            <Text style={styles.languageLabel}>Language · Auto detect</Text>
+
+            <Pressable
+              style={styles.languageSelector}
+              onPress={() => setLanguagePickerOpen(true)}
+            >
+              <View>
+                <Text style={styles.languageSelectorCaption}>LANGUAGE</Text>
+                <Text style={styles.languageSelectorValue}>{languageDisplay}</Text>
+              </View>
+              <Text style={styles.languageChevron}>⌄</Text>
+            </Pressable>
+
+            {selectedLanguage.code === "auto" ? (
+              <Text style={styles.languageHelper}>
+                MealMe will identify the language after recording. You can choose
+                one manually anytime.
+              </Text>
+            ) : (
+              <Text style={styles.languageHelper}>
+                Recording will use {selectedLanguage.label}. Tap above to change it.
+              </Text>
+            )}
           </View>
+
+          <Modal
+            visible={languagePickerOpen}
+            animationType="slide"
+            transparent
+            onRequestClose={() => setLanguagePickerOpen(false)}
+          >
+            <Pressable
+              style={styles.modalBackdrop}
+              onPress={() => setLanguagePickerOpen(false)}
+            >
+              <Pressable style={styles.languageSheet} onPress={() => {}}>
+                <View style={styles.sheetHandle} />
+                <Text style={styles.sheetTitle}>Recipe language</Text>
+                <Text style={styles.sheetSubtitle}>
+                  Leave Auto detect on, or choose the language before you record.
+                </Text>
+
+                {LANGUAGE_OPTIONS.map((language) => {
+                  const active = selectedLanguage.code === language.code;
+                  return (
+                    <Pressable
+                      key={language.code}
+                      style={[
+                        styles.languageOption,
+                        active && styles.languageOptionActive,
+                      ]}
+                      onPress={() => chooseLanguage(language)}
+                    >
+                      <Text
+                        style={[
+                          styles.languageOptionText,
+                          active && styles.languageOptionTextActive,
+                        ]}
+                      >
+                        {language.label}
+                      </Text>
+                      {active ? <Text style={styles.languageCheck}>✓</Text> : null}
+                    </Pressable>
+                  );
+                })}
+              </Pressable>
+            </Pressable>
+          </Modal>
 
           <View style={styles.sectionHeader}>
             <Text style={styles.sectionTitle}>Transcript</Text>
@@ -393,7 +527,91 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     fontSize: 15,
   },
-  languageLabel: { marginTop: 5, color: "#94857A", fontSize: 12 },
+  languageSelector: {
+    marginTop: 18,
+    width: "100%",
+    borderWidth: 1,
+    borderColor: "#DDD0C0",
+    borderRadius: 16,
+    paddingHorizontal: 15,
+    paddingVertical: 12,
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    backgroundColor: "#FFFCF7",
+  },
+  languageSelectorCaption: {
+    fontSize: 9,
+    fontWeight: "900",
+    letterSpacing: 1.1,
+    color: "#A65C3A",
+  },
+  languageSelectorValue: {
+    marginTop: 3,
+    fontSize: 15,
+    fontWeight: "800",
+    color: "#2C241F",
+  },
+  languageChevron: { fontSize: 22, color: "#7B6D63", marginTop: -4 },
+  languageHelper: {
+    marginTop: 8,
+    alignSelf: "flex-start",
+    color: "#94857A",
+    fontSize: 11,
+    lineHeight: 16,
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(44, 36, 31, 0.35)",
+    justifyContent: "flex-end",
+  },
+  languageSheet: {
+    backgroundColor: "#FFF9F0",
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    paddingHorizontal: 22,
+    paddingTop: 10,
+    paddingBottom: 34,
+  },
+  sheetHandle: {
+    width: 42,
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: "#D9CCBC",
+    alignSelf: "center",
+    marginBottom: 18,
+  },
+  sheetTitle: { fontSize: 22, fontWeight: "900", color: "#2C241F" },
+  sheetSubtitle: {
+    marginTop: 5,
+    marginBottom: 16,
+    color: "#807166",
+    fontSize: 13,
+    lineHeight: 19,
+  },
+  languageOption: {
+    minHeight: 54,
+    paddingHorizontal: 15,
+    borderRadius: 14,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 7,
+    borderWidth: 1,
+    borderColor: "#E8DDCE",
+    backgroundColor: "#FFFCF7",
+  },
+  languageOptionActive: {
+    borderColor: "#A65C3A",
+    backgroundColor: "#F8EEE5",
+  },
+  languageOptionText: {
+    fontSize: 15,
+    fontWeight: "700",
+    color: "#4E433B",
+  },
+  languageOptionTextActive: { color: "#A65C3A" },
+  languageCheck: { color: "#A65C3A", fontWeight: "900", fontSize: 17 },
   sectionHeader: {
     marginTop: 28,
     marginBottom: 10,
@@ -506,6 +724,20 @@ const styles = StyleSheet.create({
     textAlign: "center",
     lineHeight: 22,
     color: "#807166",
+  },
+  recordingLanguagePill: {
+    marginTop: 14,
+    borderWidth: 1,
+    borderColor: "#D8C8B7",
+    backgroundColor: "#FFF9F0",
+    borderRadius: 999,
+    paddingHorizontal: 13,
+    paddingVertical: 7,
+  },
+  recordingLanguageText: {
+    fontSize: 12,
+    color: "#6F6157",
+    fontWeight: "700",
   },
   stopButton: {
     marginTop: "auto",
