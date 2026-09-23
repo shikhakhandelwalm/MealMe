@@ -6,6 +6,13 @@ MealMe is an iOS-first recipe-memory app for capturing recipes as they are natur
 
 **Record a recipe while someone is telling it to you, verify the transcript, turn it into a clean recipe, and keep it in one personal library.**
 
+## Access rule
+
+MealMe is **guest-first**:
+- anyone can open the app, record a recipe, review the transcript and generate a recipe without signing in
+- sign-in is required only when the user chooses **Save to library**
+- authentication must never block the capture moment
+
 ## Core architecture
 
 The transcript is authoritative:
@@ -39,7 +46,16 @@ Speech-to-text is intentionally isolated for the next loop. This lets us validat
 ## Next loops
 
 ### Loop 2 — Multilingual speech-to-text
-Benchmark providers against real samples:
+
+First zero-cost implementation uses native/on-device speech recognition through `expo-speech-recognition`.
+
+- Manual language selection sends the selected locale directly to the recognizer.
+- Auto detect currently benchmarks the available on-device recognizers for the supported MVP locales and selects the strongest result.
+- iOS recordings are captured as 16 kHz mono PCM WAV for transcription compatibility.
+- This requires a native development build; Expo Go is not sufficient for the speech-recognition module.
+- If Hinglish/code-switching accuracy is weak, the next candidate is on-device Whisper rather than a paid API.
+
+Benchmark against real samples:
 - English
 - Hindi
 - Hinglish / code-switching
