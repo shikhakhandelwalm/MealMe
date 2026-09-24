@@ -3,7 +3,6 @@ import {
   Alert,
   KeyboardAvoidingView,
   Modal,
-  NativeModules,
   Platform,
   Pressable,
   SafeAreaView,
@@ -119,7 +118,6 @@ export default function App() {
   const [activeView, setActiveView] = useState<"capture" | "library">("capture");
   const [selectedSeedRecipe, setSelectedSeedRecipe] = useState<SeedRecipe | null>(null);
   const [transcriptionError, setTranscriptionError] = useState<string | null>(null);
-  const [isExpoGoFallback, setIsExpoGoFallback] = useState(false);
 
   const transcriptVersion = useRef(0);
 
@@ -191,7 +189,6 @@ export default function App() {
       setGeneratedFrom("");
       setTranscript("");
       setTranscriptionError(null);
-      setIsExpoGoFallback(false);
       setDetectedLanguage(null);
       setIsDetectingLanguage(false);
 
@@ -214,51 +211,8 @@ export default function App() {
       }
 
       setTranscriptionError(null);
-
-      const nativeSpeechAvailable = Boolean(
-        (NativeModules as Record<string, unknown>).ExpoSpeechRecognition
-      );
-
-      if (!nativeSpeechAvailable) {
-        // Expo Go intentionally does not include our custom native STT module.
-        // Keep the rest of MealMe fully testable: recording, transcript editing,
-        // generate/regenerate, auth gate and library.
-        setIsExpoGoFallback(true);
-        setIsDetectingLanguage(false);
-        setIsTranscribing(false);
-        return;
-      }
-
-      setIsExpoGoFallback(false);
-      setIsTranscribing(true);
-
-      if (selectedLanguage.code === "auto") {
-        setIsDetectingLanguage(true);
-      }
-
-      try {
-        const { transcribeRecordedRecipe } = require("./src/services/transcription");
-        const result = await transcribeRecordedRecipe(
-          uri,
-          selectedLanguage.code === "auto" ? undefined : selectedLanguage.locale
-        );
-
-        const detectedCode = result.locale.split("-")[0];
-        applyTranscriptionResult(result.transcript, detectedCode);
-      } catch (error) {
-        setIsDetectingLanguage(false);
-        const message =
-          error instanceof Error
-            ? error.message
-            : "MealMe couldn't transcribe this recording.";
-        setTranscriptionError(message);
-        Alert.alert(
-          "Couldn't transcribe this recipe",
-          `${message}\n\nYou can re-record or type the recipe manually.`
-        );
-      } finally {
-        setIsTranscribing(false);
-      }
+      setIsDetectingLanguage(false);
+      setIsTranscribing(false);
     } catch {
       Alert.alert("Couldn't stop recording", "Please try again.");
     }
@@ -303,7 +257,6 @@ export default function App() {
     setGeneratedFrom("");
     setRecipe(EMPTY_RECIPE);
     setTranscriptionError(null);
-    setIsExpoGoFallback(false);
     setDetectedLanguage(null);
     setIsDetectingLanguage(false);
   };
@@ -575,12 +528,12 @@ export default function App() {
             ) : null}
           </View>
 
-          {isExpoGoFallback ? (
+          {audioUri ? (
             <View style={styles.previewModeCard}>
               <Text style={styles.previewModeTitle}>Expo Go · UI test mode</Text>
               <Text style={styles.previewModeText}>
-                Recording worked. Native speech-to-text is intentionally skipped in
-                Expo Go. Type or paste the transcript below to test the complete UI flow.
+                Recording worked. Speech-to-text is intentionally disabled in this UI test branch.
+                Type or paste the transcript below to test the complete flow.
               </Text>
             </View>
           ) : null}
