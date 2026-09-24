@@ -182,6 +182,35 @@ export default function App() {
 
     if (Platform.OS === "web") {
       const nav = (globalThis as any).navigator;
+      const doc = (globalThis as any).document;
+
+      if (doc?.head) {
+        const ensureLink = (rel: string, href: string) => {
+          if (!doc.querySelector(`link[rel="${rel}"]`)) {
+            const link = doc.createElement("link");
+            link.rel = rel;
+            link.href = href;
+            doc.head.appendChild(link);
+          }
+        };
+        ensureLink("manifest", "/manifest.json");
+        ensureLink("icon", "/mealme-icon.svg");
+        ensureLink("apple-touch-icon", "/mealme-icon.svg");
+
+        if (!doc.querySelector('meta[name="theme-color"]')) {
+          const meta = doc.createElement("meta");
+          meta.name = "theme-color";
+          meta.content = "#31261F";
+          doc.head.appendChild(meta);
+        }
+        if (!doc.querySelector('meta[name="apple-mobile-web-app-capable"]')) {
+          const meta = doc.createElement("meta");
+          meta.name = "apple-mobile-web-app-capable";
+          meta.content = "yes";
+          doc.head.appendChild(meta);
+        }
+      }
+
       if (nav?.serviceWorker) {
         nav.serviceWorker.register("/sw.js").catch(() => {});
       }
@@ -244,12 +273,7 @@ export default function App() {
     setGeneratedFrom(transcript);
   };
 
-  const saveRecipe = () => {
-    if (!isAuthenticated) {
-      setPendingSave(true);
-      setAuthOpen(true);
-      return;
-    }
+  const addCurrentRecipeToLibrary = () => {
     const item: LibraryRecipe = {
       id: `user-${Date.now()}`,
       culture: language.code === "auto" ? "Personal recipe" : language.label,
@@ -262,12 +286,21 @@ export default function App() {
     Alert.alert("Saved", `${recipe.title} is now in your MealMe library.`);
   };
 
+  const saveRecipe = () => {
+    if (!isAuthenticated) {
+      setPendingSave(true);
+      setAuthOpen(true);
+      return;
+    }
+    addCurrentRecipeToLibrary();
+  };
+
   const completeMockSignIn = () => {
     setIsAuthenticated(true);
     setAuthOpen(false);
     if (pendingSave) {
       setPendingSave(false);
-      setTimeout(saveRecipe, 80);
+      addCurrentRecipeToLibrary();
     }
   };
 
