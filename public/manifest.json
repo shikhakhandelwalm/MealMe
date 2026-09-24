@@ -1,0 +1,19 @@
+{
+  "name": "MealMe",
+  "short_name": "MealMe",
+  "description": "Capture spoken recipes and preserve the way people actually tell them.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#F6EFE6",
+  "theme_color": "#31261F",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/mealme-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
