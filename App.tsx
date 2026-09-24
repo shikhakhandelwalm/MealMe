@@ -456,7 +456,7 @@ export default function App() {
   };
 
   const openSaveFlow = () => {
-    setSaveRecipeName(recipe.title || "");
+    setSaveRecipeName("");
     setSaveBook(suggestBook());
     setSaveShelf(suggestShelf());
     setSaveTags("");
