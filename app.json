@@ -19,6 +19,9 @@
           "microphonePermission": "Allow MealMe to record recipes you want to save."
         }
       ]
-    ]
+    ],
+    "web": {
+      "output": "single"
+    }
   }
 }
