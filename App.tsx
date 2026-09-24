@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
+  Image,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -69,6 +70,7 @@ type SavedRecipe = {
   shelf: string;
   tags: string[];
   photoChoice: PhotoChoice;
+  imageUri: string | null;
   transcript: string;
   recipe: RecipeDraft;
 };
@@ -154,10 +156,13 @@ export default function App() {
   const [savedRecipes, setSavedRecipes] = useState<SavedRecipe[]>([]);
   const [selectedSavedRecipe, setSelectedSavedRecipe] = useState<SavedRecipe | null>(null);
   const [saveModalOpen, setSaveModalOpen] = useState(false);
+  const [saveRecipeName, setSaveRecipeName] = useState("");
   const [saveBook, setSaveBook] = useState<RecipeBookName>("Family Recipes");
   const [saveShelf, setSaveShelf] = useState("From Me");
   const [saveTags, setSaveTags] = useState("");
   const [photoChoice, setPhotoChoice] = useState<PhotoChoice>("none");
+  const [saveImageUri, setSaveImageUri] = useState<string | null>(null);
+  const [isGeneratingRecipeImage, setIsGeneratingRecipeImage] = useState(false);
   const [pendingSaveAfterAuth, setPendingSaveAfterAuth] = useState(false);
   const [librarySearch, setLibrarySearch] = useState("");
 
@@ -451,11 +456,105 @@ export default function App() {
   };
 
   const openSaveFlow = () => {
+    setSaveRecipeName(recipe.title || "");
     setSaveBook(suggestBook());
     setSaveShelf(suggestShelf());
     setSaveTags("");
     setPhotoChoice("none");
+    setSaveImageUri(null);
+    setIsGeneratingRecipeImage(false);
     setSaveModalOpen(true);
+  };
+
+  const uploadRecipePhoto = async () => {
+    if (Platform.OS !== "web") {
+      Alert.alert(
+        "Photo upload",
+        "The PWA upload flow is ready. Native photo-library access will be connected in the native build."
+      );
+      return;
+    }
+
+    const browser = globalThis as any;
+    const documentRef = browser.document;
+
+    if (!documentRef?.createElement) {
+      Alert.alert("Upload unavailable", "Please try again in your browser.");
+      return;
+    }
+
+    const input = documentRef.createElement("input");
+    input.type = "file";
+    input.accept = "image/*";
+
+    input.onchange = () => {
+      const file = input.files?.[0];
+      if (!file) return;
+
+      if (file.size > 8 * 1024 * 1024) {
+        Alert.alert("Image too large", "Please choose an image under 8 MB.");
+        return;
+      }
+
+      const reader = new browser.FileReader();
+      reader.onload = () => {
+        const result = typeof reader.result === "string" ? reader.result : null;
+        if (!result) {
+          Alert.alert("Upload failed", "MealMe couldn't read this image.");
+          return;
+        }
+
+        setSaveImageUri(result);
+        setPhotoChoice("upload");
+      };
+      reader.onerror = () => {
+        Alert.alert("Upload failed", "MealMe couldn't read this image.");
+      };
+      reader.readAsDataURL(file);
+    };
+
+    input.click();
+  };
+
+  const generateRecipeImage = async () => {
+    const title = saveRecipeName.trim();
+    if (!title) {
+      Alert.alert("Recipe name needed", "Give the recipe a name before generating its image.");
+      return;
+    }
+
+    setIsGeneratingRecipeImage(true);
+
+    try {
+      const response = await fetch("/api/generate-recipe-image", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          recipeName: title,
+          ingredients: recipe.ingredients,
+        }),
+      });
+
+      const result = await response.json();
+
+      if (!response.ok || !result?.imageDataUrl) {
+        throw new Error(result?.error || "Image generation failed.");
+      }
+
+      setSaveImageUri(result.imageDataUrl);
+      setPhotoChoice("ai");
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : "MealMe couldn't generate the image.";
+      Alert.alert(
+        "Couldn't generate recipe image",
+        `${message}\n\nIf you're testing locally, use the deployed PWA so the secure image-generation API is available.`
+      );
+    } finally {
+      setIsGeneratingRecipeImage(false);
+    }
   };
 
   const handleSavePress = () => {
@@ -474,15 +573,22 @@ export default function App() {
       .map((tag) => tag.trim())
       .filter(Boolean);
 
+    const title = saveRecipeName.trim();
+    if (!title) {
+      Alert.alert("Recipe name needed", "Please name your recipe before saving.");
+      return;
+    }
+
     const saved: SavedRecipe = {
       id: `${Date.now()}`,
-      title: recipe.title || "Untitled recipe",
+      title,
       book: saveBook,
       shelf,
       tags,
       photoChoice,
+      imageUri: saveImageUri,
       transcript,
-      recipe,
+      recipe: { ...recipe, title },
     };
 
     setSavedRecipes((current) => [saved, ...current]);
@@ -722,18 +828,18 @@ export default function App() {
                                 style={styles.savedRecipeCard}
                                 onPress={() => setSelectedSavedRecipe(item)}
                               >
-                                <View style={styles.recipePhoto}>
-                                  <Text style={styles.recipePhotoIcon}>
-                                    {item.photoChoice === "upload" ? "▣" : item.photoChoice === "ai" ? "✦" : "◌"}
-                                  </Text>
-                                  <Text style={styles.recipePhotoLabel}>
-                                    {item.photoChoice === "upload"
-                                      ? "Uploaded photo"
-                                      : item.photoChoice === "ai"
-                                      ? "AI image"
-                                      : "Add a photo"}
-                                  </Text>
-                                </View>
+                                {item.imageUri ? (
+                                  <Image
+                                    source={{ uri: item.imageUri }}
+                                    style={styles.recipePhotoImage}
+                                    resizeMode="cover"
+                                  />
+                                ) : (
+                                  <View style={styles.recipePhoto}>
+                                    <Text style={styles.recipePhotoIcon}>◌</Text>
+                                    <Text style={styles.recipePhotoLabel}>No photo</Text>
+                                  </View>
+                                )}
                                 <View style={styles.savedRecipeBody}>
                                   <Text style={styles.savedRecipeTitle}>{item.title}</Text>
                                   <Text style={styles.savedRecipeSource}>{item.shelf}</Text>
@@ -872,10 +978,13 @@ export default function App() {
                   MealMe can suggest a book and shelf. You stay in control of both.
                 </Text>
 
-                <Text style={styles.fieldLabel}>RECIPE NAME</Text>
-                <View style={styles.readOnlyField}>
-                  <Text style={styles.readOnlyFieldText}>{recipe.title || "Untitled recipe"}</Text>
-                </View>
+                <Text style={styles.fieldLabel}>RECIPE NAME · REQUIRED</Text>
+                <TextInput
+                  value={saveRecipeName}
+                  onChangeText={setSaveRecipeName}
+                  placeholder="Name this recipe"
+                  style={styles.saveInput}
+                />
 
                 <Text style={styles.fieldLabel}>BOOK · AI SUGGESTED, EDITABLE</Text>
                 <View style={styles.choiceWrap}>
@@ -920,25 +1029,48 @@ export default function App() {
                 </Text>
 
                 <Text style={styles.fieldLabel}>RECIPE PHOTO</Text>
+
+                {saveImageUri ? (
+                  <View style={styles.photoPreviewWrap}>
+                    <Image
+                      source={{ uri: saveImageUri }}
+                      style={styles.photoPreview}
+                      resizeMode="cover"
+                    />
+                    <Text style={styles.photoPreviewCaption}>
+                      {photoChoice === "upload" ? "Uploaded photo" : "AI-generated from recipe name + ingredients"}
+                    </Text>
+                  </View>
+                ) : null}
+
                 <Pressable
                   style={[
                     styles.photoChoice,
                     photoChoice === "upload" && styles.photoChoiceActive,
                   ]}
-                  onPress={() => setPhotoChoice("upload")}
+                  onPress={uploadRecipePhoto}
                 >
                   <Text style={styles.photoChoiceTitle}>1. Upload Photo</Text>
-                  <Text style={styles.photoChoiceText}>Use your real dish photo first.</Text>
+                  <Text style={styles.photoChoiceText}>
+                    Choose an image file from your device. You can replace it anytime before saving.
+                  </Text>
                 </Pressable>
+
                 <Pressable
                   style={[
                     styles.photoChoice,
                     photoChoice === "ai" && styles.photoChoiceActive,
+                    isGeneratingRecipeImage && styles.photoChoiceDisabled,
                   ]}
-                  onPress={() => setPhotoChoice("ai")}
+                  disabled={isGeneratingRecipeImage}
+                  onPress={generateRecipeImage}
                 >
-                  <Text style={styles.photoChoiceTitle}>2. Generate AI Image</Text>
-                  <Text style={styles.photoChoiceText}>Use this when you do not have a photo.</Text>
+                  <Text style={styles.photoChoiceTitle}>
+                    {isGeneratingRecipeImage ? "Generating image…" : "2. Generate AI Image"}
+                  </Text>
+                  <Text style={styles.photoChoiceText}>
+                    MealMe uses the recipe name and ingredients to create a food image.
+                  </Text>
                 </Pressable>
 
                 <Pressable style={styles.confirmSaveButton} onPress={saveRecipeToBook}>
@@ -964,6 +1096,13 @@ export default function App() {
                   {selectedSavedRecipe?.book} · {selectedSavedRecipe?.shelf}
                 </Text>
                 <Text style={styles.recipeDetailTitle}>{selectedSavedRecipe?.title}</Text>
+                {selectedSavedRecipe?.imageUri ? (
+                  <Image
+                    source={{ uri: selectedSavedRecipe.imageUri }}
+                    style={styles.recipeDetailImage}
+                    resizeMode="cover"
+                  />
+                ) : null}
                 {selectedSavedRecipe?.tags.length ? (
                   <View style={styles.tagRow}>
                     {selectedSavedRecipe.tags.map((tag) => (
@@ -1342,6 +1481,11 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  recipePhotoImage: {
+    width: "100%",
+    height: 130,
+    backgroundColor: "#E9DDD0",
+  },
   recipePhotoIcon: {
     fontSize: 28,
     color: "#9C6C55",
@@ -1463,6 +1607,29 @@ const styles = StyleSheet.create({
     borderColor: "#A65C3A",
     backgroundColor: "#F8EEE5",
   },
+  photoChoiceDisabled: {
+    opacity: 0.55,
+  },
+  photoPreviewWrap: {
+    marginBottom: 10,
+    borderRadius: 16,
+    overflow: "hidden",
+    borderWidth: 1,
+    borderColor: "#E3D6C7",
+    backgroundColor: "#FFFFFF",
+  },
+  photoPreview: {
+    width: "100%",
+    height: 210,
+    backgroundColor: "#E9DDD0",
+  },
+  photoPreviewCaption: {
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    color: "#806F64",
+    fontSize: 10,
+    fontWeight: "700",
+  },
   photoChoiceTitle: {
     color: "#2C241F",
     fontWeight: "900",
@@ -1484,6 +1651,13 @@ const styles = StyleSheet.create({
     color: "#FFF9F0",
     fontWeight: "900",
     fontSize: 14,
+  },
+  recipeDetailImage: {
+    width: "100%",
+    height: 230,
+    borderRadius: 18,
+    marginTop: 14,
+    backgroundColor: "#E9DDD0",
   },
   recipeSectionLight: {
     marginTop: 18,
