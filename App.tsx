@@ -162,8 +162,17 @@ export default function App() {
   const [librarySearch, setLibrarySearch] = useState("");
 
   const transcriptVersion = useRef(0);
+  const webSpeechRecognitionRef = useRef<any>(null);
+  const webSpeechSupportedRef = useRef(false);
 
   useEffect(() => {
+    if (Platform.OS === "web") {
+      const browser = globalThis as any;
+      webSpeechSupportedRef.current = Boolean(
+        browser.SpeechRecognition || browser.webkitSpeechRecognition
+      );
+    }
+
     (async () => {
       const permission = await AudioModule.requestRecordingPermissionsAsync();
 
@@ -224,6 +233,112 @@ export default function App() {
     }
   };
 
+  const startWebSpeechRecognition = () => {
+    if (Platform.OS !== "web") return true;
+
+    const browser = globalThis as any;
+    const SpeechRecognition =
+      browser.SpeechRecognition || browser.webkitSpeechRecognition;
+
+    if (!SpeechRecognition) {
+      setTranscriptionError(
+        "Live speech-to-text is not available in this browser. Try the latest Chrome, Edge, or Safari, or type the transcript manually."
+      );
+      return false;
+    }
+
+    try {
+      const recognition = new SpeechRecognition();
+      recognition.continuous = true;
+      recognition.interimResults = true;
+
+      const browserLocale =
+        browser.navigator?.language && typeof browser.navigator.language === "string"
+          ? browser.navigator.language
+          : "en-US";
+      const recognitionLocale =
+        selectedLanguage.code === "auto"
+          ? browserLocale
+          : selectedLanguage.locale || browserLocale;
+
+      recognition.lang = recognitionLocale;
+
+      recognition.onstart = () => {
+        setIsTranscribing(true);
+        setTranscriptionError(null);
+
+        if (selectedLanguage.code === "auto") {
+          const languageCode = recognitionLocale.split("-")[0];
+          const browserLanguage = LANGUAGE_OPTIONS.find(
+            (language) => language.code === languageCode
+          );
+          setDetectedLanguage(browserLanguage ?? null);
+        }
+      };
+
+      recognition.onresult = (event: any) => {
+        let finalText = "";
+        let interimText = "";
+
+        for (let index = 0; index < event.results.length; index += 1) {
+          const result = event.results[index];
+          const text = result?.[0]?.transcript || "";
+
+          if (result.isFinal) {
+            finalText += `${text} `;
+          } else {
+            interimText += text;
+          }
+        }
+
+        const liveTranscript = `${finalText}${interimText}`.trim();
+        if (liveTranscript) {
+          setTranscript(liveTranscript);
+        }
+      };
+
+      recognition.onerror = (event: any) => {
+        const code = event?.error || "unknown";
+        const friendly =
+          code === "not-allowed" || code === "service-not-allowed"
+            ? "Microphone or speech-recognition permission was blocked. Allow microphone access for MealMe and try again."
+            : code === "no-speech"
+            ? "I couldn't hear speech clearly. Try again and speak a little closer to the microphone."
+            : `Speech-to-text stopped (${code}). You can retry or edit the transcript manually.`;
+
+        setTranscriptionError(friendly);
+        setIsTranscribing(false);
+      };
+
+      recognition.onend = () => {
+        setIsTranscribing(false);
+      };
+
+      webSpeechRecognitionRef.current = recognition;
+      recognition.start();
+      return true;
+    } catch {
+      setTranscriptionError(
+        "MealMe couldn't start live speech-to-text. Refresh the page and allow microphone access, then try again."
+      );
+      setIsTranscribing(false);
+      return false;
+    }
+  };
+
+  const stopWebSpeechRecognition = () => {
+    if (Platform.OS !== "web") return;
+
+    try {
+      webSpeechRecognitionRef.current?.stop?.();
+    } catch {
+      // Recognition may already have stopped. The transcript is still preserved.
+    } finally {
+      webSpeechRecognitionRef.current = null;
+      setIsTranscribing(false);
+    }
+  };
+
   const startRecording = async () => {
     try {
       setAudioUri(null);
@@ -234,15 +349,29 @@ export default function App() {
       setDetectedLanguage(null);
       setIsDetectingLanguage(false);
 
+      if (Platform.OS === "web") {
+        const speechStarted = startWebSpeechRecognition();
+        if (!speechStarted) {
+          return;
+        }
+      }
+
       await recorder.prepareToRecordAsync();
       recorder.record();
     } catch {
+      if (Platform.OS === "web") {
+        stopWebSpeechRecognition();
+      }
       Alert.alert("Couldn't start recording", "Please try again.");
     }
   };
 
   const stopRecording = async () => {
     try {
+      if (Platform.OS === "web") {
+        stopWebSpeechRecognition();
+      }
+
       await recorder.stop();
       const uri = recorder.uri ?? null;
       setAudioUri(uri);
@@ -407,8 +536,9 @@ export default function App() {
             {formatDuration(recorderState.durationMillis)}
           </Text>
           <Text style={styles.recordingHint}>
-            Capture the recipe naturally. MealMe will preserve the conversation
-            before structuring it.
+            {Platform.OS === "web"
+              ? "Speak naturally. MealMe is turning your voice into a live transcript."
+              : "Capture the recipe naturally. MealMe will preserve the conversation before structuring it."}
           </Text>
           <View style={styles.recordingLanguagePill}>
             <Text style={styles.recordingLanguageText}>
@@ -900,12 +1030,11 @@ export default function App() {
             ) : null}
           </View>
 
-          {audioUri ? (
+          {audioUri && Platform.OS === "web" && !transcriptionError ? (
             <View style={styles.previewModeCard}>
-              <Text style={styles.previewModeTitle}>Expo Go · UI test mode</Text>
+              <Text style={styles.previewModeTitle}>Speech-to-text captured</Text>
               <Text style={styles.previewModeText}>
-                Recording worked. Speech-to-text is intentionally disabled in this UI test branch.
-                Type or paste the transcript below to test the complete flow.
+                Review the transcript below before generating the recipe. You can edit any word MealMe heard incorrectly.
               </Text>
             </View>
           ) : null}
