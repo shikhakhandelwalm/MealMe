@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
+  Animated,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -22,7 +23,7 @@ import {
   useAudioRecorderState,
 } from "expo-audio";
 
-type Language = { code: string; label: string };
+type Language = { code: string; label: string; native: string; hint: string };
 type Recipe = {
   id: string;
   title: string;
@@ -48,12 +49,12 @@ const C = {
 };
 
 const LANGUAGES: Language[] = [
-  { code: "auto", label: "Auto" },
-  { code: "en", label: "English" },
-  { code: "hi", label: "Hindi" },
-  { code: "pa", label: "Punjabi" },
-  { code: "es", label: "Spanish" },
-  { code: "fr", label: "French" },
+  { code: "auto", label: "Auto detect", native: "Recommended", hint: "MealMe chooses after recording" },
+  { code: "en", label: "English", native: "English", hint: "English (US/Canada)" },
+  { code: "hi", label: "Hindi", native: "हिन्दी", hint: "Hindi / Hinglish" },
+  { code: "pa", label: "Punjabi", native: "ਪੰਜਾਬੀ", hint: "Punjabi" },
+  { code: "es", label: "Spanish", native: "Español", hint: "Spanish" },
+  { code: "fr", label: "French", native: "Français", hint: "French" },
 ];
 
 const SAMPLE_OMELETTE =
@@ -188,12 +189,25 @@ export default function App() {
   const [recorded,setRecorded] = useState(false);
   const [simRecording,setSimRecording] = useState(false);
   const [simSeconds,setSimSeconds] = useState(0);
+  const [languageOpen,setLanguageOpen] = useState(false);
   const simTimer = useRef<ReturnType<typeof setInterval>|null>(null);
+  const heroFloat = useRef(new Animated.Value(0)).current;
 
   const hasTranscript = transcript.trim().length>0;
   const needsRegenerate = !!draft && transcript!==generatedFrom;
 
   useEffect(()=>()=>{ if(simTimer.current) clearInterval(simTimer.current); },[]);
+
+  useEffect(()=>{
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(heroFloat,{toValue:1,duration:1800,useNativeDriver:true}),
+        Animated.timing(heroFloat,{toValue:0,duration:1800,useNativeDriver:true}),
+      ])
+    );
+    loop.start();
+    return ()=>loop.stop();
+  },[heroFloat]);
 
   const beginRecording = async () => {
     setRecorded(false);
@@ -285,7 +299,7 @@ export default function App() {
         </View>
         <View style={styles.recordBody}>
           <View style={styles.recordOrbit}>
-            <View style={styles.recordCore}><Text style={styles.recordMic}>●</Text></View>
+            <View style={styles.recordCore}><Ionicons name="mic" size={42} color="#FFFFFF"/></View>
           </View>
           <Text style={styles.recordTitle}>Tell it naturally.</Text>
           <Text style={styles.recordTime}>{timeLabel}</Text>
@@ -345,23 +359,74 @@ export default function App() {
           {tab==="capture" ? (
             <>
               <View style={styles.hero}>
-                <Text style={styles.heroKicker}>VOICE → RECIPE</Text>
-                <Text style={styles.heroTitle}>Save the recipe before the moment disappears.</Text>
-                <Text style={styles.heroCopy}>Record the way someone actually explains it. Review the transcript. Then turn it into a recipe.</Text>
-                <Pressable onPress={beginRecording} style={styles.micButton}>
-                  <View style={styles.micInner}><Text style={styles.micDot}>●</Text></View>
+                <View style={styles.heroTopRow}>
+                  <View style={styles.heroBadge}>
+                    <Ionicons name="sparkles-outline" size={14} color={C.gold} />
+                    <Text style={styles.heroKicker}>RECIPE MEMORY</Text>
+                  </View>
+                  <View style={styles.heroMiniBadge}>
+                    <Ionicons name="lock-closed-outline" size={12} color="#E8DCD2" />
+                    <Text style={styles.heroMiniBadgeText}>Yours first</Text>
+                  </View>
+                </View>
+
+                <Text style={styles.heroTitle}>Keep the recipe exactly how it was told.</Text>
+                <Text style={styles.heroCopy}>A friend explains a curry. Mom tells you her chai. Someone shares a drink on vacation. Capture the moment before it disappears.</Text>
+
+                <View style={styles.memoryStrip}>
+                  <Animated.View style={[styles.memoryCard,styles.memoryCardOne,{transform:[{translateY:heroFloat.interpolate({inputRange:[0,1],outputRange:[0,-5]})}]}]}>
+                    <Ionicons name="home-outline" size={17} color="#7D4A33" />
+                    <Text style={styles.memoryCardTitle}>From Mom</Text>
+                    <Text style={styles.memoryCardSub}>Sunday chai</Text>
+                  </Animated.View>
+                  <Animated.View style={[styles.memoryCard,styles.memoryCardTwo,{transform:[{translateY:heroFloat.interpolate({inputRange:[0,1],outputRange:[-3,3]})}]}]}>
+                    <Ionicons name="airplane-outline" size={17} color="#4E624B" />
+                    <Text style={styles.memoryCardTitle}>Mexico</Text>
+                    <Text style={styles.memoryCardSub}>Lime salsa</Text>
+                  </Animated.View>
+                  <Animated.View style={[styles.memoryCard,styles.memoryCardThree,{transform:[{translateY:heroFloat.interpolate({inputRange:[0,1],outputRange:[2,-4]})}]}]}>
+                    <Ionicons name="people-outline" size={17} color="#6A4D73" />
+                    <Text style={styles.memoryCardTitle}>Friend's kitchen</Text>
+                    <Text style={styles.memoryCardSub}>That pasta</Text>
+                  </Animated.View>
+                </View>
+
+                <Pressable onPress={beginRecording} style={({pressed})=>[styles.recordCta,pressed&&styles.recordCtaPressed]}>
+                  <View style={styles.recordCtaIcon}>
+                    <Ionicons name="mic" size={25} color="#FFFFFF" />
+                  </View>
+                  <View style={styles.recordCtaCopy}>
+                    <Text style={styles.recordCtaTitle}>Start recording</Text>
+                    <Text style={styles.recordCtaSub}>Tap, talk, keep it forever</Text>
+                  </View>
+                  <Ionicons name="arrow-forward" size={20} color="#FFF4EC" />
                 </Pressable>
-                <Text style={styles.tapText}>Tap to record</Text>
+
+                <View style={styles.flowRow}>
+                  <View style={styles.flowItem}><Text style={styles.flowNum}>1</Text><Text style={styles.flowLabel}>Speak</Text></View>
+                  <View style={styles.flowLine}/>
+                  <View style={styles.flowItem}><Text style={styles.flowNum}>2</Text><Text style={styles.flowLabel}>Review</Text></View>
+                  <View style={styles.flowLine}/>
+                  <View style={styles.flowItem}><Text style={styles.flowNum}>3</Text><Text style={styles.flowLabel}>Save</Text></View>
+                </View>
               </View>
 
-              <Text style={styles.sectionLabel}>Language</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
-                {LANGUAGES.map(l=>(
-                  <Pressable key={l.code} onPress={()=>setLanguage(l)} style={[styles.chip,language.code===l.code&&styles.chipActive]}>
-                    <Text style={[styles.chipText,language.code===l.code&&styles.chipTextActive]}>{l.label}</Text>
-                  </Pressable>
-                ))}
-              </ScrollView>
+              <View style={styles.languageSection}>
+                <Text style={styles.sectionLabel}>Recipe language</Text>
+                <Pressable onPress={()=>setLanguageOpen(true)} style={({pressed})=>[styles.languageSelect,pressed&&styles.languageSelectPressed]}>
+                  <View style={styles.languageIcon}>
+                    <Ionicons name="language-outline" size={21} color={C.rust}/>
+                  </View>
+                  <View style={styles.languageSelectCopy}>
+                    <Text style={styles.languageSelectLabel}>{language.label}</Text>
+                    <Text style={styles.languageSelectHint}>{language.hint}</Text>
+                  </View>
+                  <View style={styles.languageNativeWrap}>
+                    <Text style={styles.languageNative}>{language.native}</Text>
+                    <Ionicons name="chevron-down" size={18} color={C.sub}/>
+                  </View>
+                </Pressable>
+              </View>
 
               {recorded ? (
                 <View style={styles.recordedBanner}>
@@ -420,7 +485,13 @@ export default function App() {
               <View style={styles.libraryList}>
                 {library.map((r,index)=>(
                   <Pressable key={r.id} onPress={()=>setSelected(r)} style={({pressed})=>[styles.libraryCard,pressed&&styles.libraryCardPressed]}>
-                    <View style={styles.libraryTop}><Text style={styles.culture}>{r.culture.toUpperCase()}</Text><Text style={styles.number}>{String(index+1).padStart(2,"0")}</Text></View>
+                    <View style={styles.libraryTop}>
+                      <View style={styles.culturePill}>
+                        <Ionicons name={index%3===0?"restaurant-outline":index%3===1?"leaf-outline":"heart-outline"} size={12} color={C.rust}/>
+                        <Text style={styles.culture}>{r.culture.toUpperCase()}</Text>
+                      </View>
+                      <Text style={styles.number}>{String(index+1).padStart(2,"0")}</Text>
+                    </View>
                     <Text style={styles.libraryCardTitle}>{r.title}</Text>
                     <Text style={styles.libraryCardCopy}>{r.description}</Text>
                     <View style={styles.openRow}><Text style={styles.source}>{r.source}</Text><Text style={styles.openText}>Open →</Text></View>
@@ -431,6 +502,39 @@ export default function App() {
           )}
         </ScrollView>
       </KeyboardAvoidingView>
+
+      <Modal visible={languageOpen} transparent animationType="slide" onRequestClose={()=>setLanguageOpen(false)}>
+        <Pressable style={styles.overlay} onPress={()=>setLanguageOpen(false)}>
+          <Pressable style={styles.languageSheet} onPress={()=>{}}>
+            <View style={styles.sheetHandle}/>
+            <Text style={styles.miniKicker}>RECIPE LANGUAGE</Text>
+            <Text style={styles.languageSheetTitle}>What language are they speaking?</Text>
+            <Text style={styles.languageSheetCopy}>Choose one, or leave Auto detect on and let MealMe decide after recording.</Text>
+            <View style={styles.languageList}>
+              {LANGUAGES.map(item=>{
+                const active=item.code===language.code;
+                return (
+                  <Pressable
+                    key={item.code}
+                    onPress={()=>{setLanguage(item);setLanguageOpen(false);}}
+                    style={({pressed})=>[styles.languageOption,active&&styles.languageOptionActive,pressed&&styles.languageOptionPressed]}
+                  >
+                    <View style={[styles.languageOptionIcon,active&&styles.languageOptionIconActive]}>
+                      <Ionicons name={item.code==="auto"?"sparkles-outline":"chatbubble-ellipses-outline"} size={17} color={active?"#FFFFFF":C.rust}/>
+                    </View>
+                    <View style={{flex:1}}>
+                      <Text style={[styles.languageOptionLabel,active&&styles.languageOptionLabelActive]}>{item.label}</Text>
+                      <Text style={styles.languageOptionHint}>{item.hint}</Text>
+                    </View>
+                    <Text style={styles.languageOptionNative}>{item.native}</Text>
+                    {active?<Ionicons name="checkmark-circle" size={22} color={C.rust}/>:<Ionicons name="chevron-forward" size={17} color="#B5A69C"/>}
+                  </Pressable>
+                );
+              })}
+            </View>
+          </Pressable>
+        </Pressable>
+      </Modal>
 
       <Modal visible={authOpen} transparent animationType="slide" onRequestClose={()=>setAuthOpen(false)}>
         <Pressable style={styles.overlay} onPress={()=>setAuthOpen(false)}>
@@ -468,21 +572,43 @@ const styles=StyleSheet.create({
   tabText:{fontSize:11,fontWeight:"800",color:C.sub},
   tabTextActive:{color:C.ink},
 
-  hero:{backgroundColor:C.dark,borderRadius:28,padding:22,alignItems:"center",marginBottom:18},
-  heroKicker:{color:C.gold,fontSize:10,fontWeight:"900",letterSpacing:1.4,alignSelf:"flex-start"},
-  heroTitle:{marginTop:10,color:"#FFF8F1",fontSize:34,lineHeight:39,fontWeight:"900",letterSpacing:-1.2,alignSelf:"flex-start"},
-  heroCopy:{marginTop:10,color:"#CFC3BA",fontSize:14,lineHeight:21,alignSelf:"flex-start"},
-  micButton:{marginTop:26,width:112,height:112,borderRadius:56,backgroundColor:"#4B3D34",alignItems:"center",justifyContent:"center"},
-  micInner:{width:78,height:78,borderRadius:39,backgroundColor:C.rust,alignItems:"center",justifyContent:"center"},
-  micDot:{color:"#FFF",fontSize:36,lineHeight:38},
-  tapText:{marginTop:10,color:"#F7EEE8",fontSize:13,fontWeight:"800"},
+  hero:{backgroundColor:C.dark,borderRadius:30,padding:20,marginBottom:18,overflow:"hidden"},
+  heroTopRow:{flexDirection:"row",alignItems:"center",justifyContent:"space-between"},
+  heroBadge:{flexDirection:"row",alignItems:"center",gap:7,backgroundColor:"#40352E",borderRadius:999,paddingHorizontal:10,paddingVertical:7},
+  heroKicker:{color:C.gold,fontSize:9,fontWeight:"900",letterSpacing:1.25},
+  heroMiniBadge:{flexDirection:"row",alignItems:"center",gap:5},
+  heroMiniBadgeText:{color:"#E8DCD2",fontSize:9,fontWeight:"800"},
+  heroTitle:{marginTop:16,color:"#FFF8F1",fontSize:35,lineHeight:39,fontWeight:"900",letterSpacing:-1.3},
+  heroCopy:{marginTop:10,color:"#CFC3BA",fontSize:13,lineHeight:20},
+  memoryStrip:{flexDirection:"row",gap:8,marginTop:18},
+  memoryCard:{flex:1,minHeight:86,borderRadius:15,padding:10,justifyContent:"flex-end"},
+  memoryCardOne:{backgroundColor:"#F3DCCB",transform:[{rotate:"-1deg"}]},
+  memoryCardTwo:{backgroundColor:"#DDE4D2",transform:[{rotate:"1deg"}]},
+  memoryCardThree:{backgroundColor:"#E8D9E9",transform:[{rotate:"-1deg"}]},
+  memoryCardTitle:{marginTop:7,color:C.ink,fontSize:10,fontWeight:"900"},
+  memoryCardSub:{marginTop:2,color:"#6F6259",fontSize:9},
+  recordCta:{marginTop:19,backgroundColor:C.rust,borderRadius:19,padding:12,flexDirection:"row",alignItems:"center",gap:11},
+  recordCtaPressed:{opacity:.86,transform:[{scale:.99}]},
+  recordCtaIcon:{width:46,height:46,borderRadius:23,backgroundColor:"#9E4E31",alignItems:"center",justifyContent:"center"},
+  recordCtaCopy:{flex:1},
+  recordCtaTitle:{color:"#FFFFFF",fontSize:15,fontWeight:"900"},
+  recordCtaSub:{marginTop:2,color:"#F9D9CB",fontSize:10},
+  flowRow:{flexDirection:"row",alignItems:"center",marginTop:17,paddingHorizontal:4},
+  flowItem:{flexDirection:"row",alignItems:"center",gap:5},
+  flowNum:{width:20,height:20,borderRadius:10,backgroundColor:"#4A3B32",textAlign:"center",textAlignVertical:"center",color:C.gold,fontSize:9,fontWeight:"900",lineHeight:20},
+  flowLabel:{color:"#C8BBB2",fontSize:9,fontWeight:"800"},
+  flowLine:{height:1,backgroundColor:"#55453B",flex:1,marginHorizontal:7},
 
   sectionLabel:{fontSize:11,fontWeight:"900",color:C.ink,marginBottom:8},
-  chipRow:{gap:8,paddingBottom:16},
-  chip:{paddingHorizontal:14,paddingVertical:9,borderRadius:999,backgroundColor:C.card,borderWidth:1,borderColor:C.border},
-  chipActive:{backgroundColor:C.rustSoft,borderColor:"#D79D83"},
-  chipText:{fontSize:11,fontWeight:"800",color:C.sub},
-  chipTextActive:{color:"#914326"},
+  languageSection:{marginBottom:16},
+  languageSelect:{backgroundColor:C.card,borderWidth:1,borderColor:C.border,borderRadius:18,padding:12,flexDirection:"row",alignItems:"center",gap:10,shadowColor:"#000",shadowOpacity:.04,shadowRadius:8,shadowOffset:{width:0,height:3}},
+  languageSelectPressed:{opacity:.86,transform:[{scale:.995}]},
+  languageIcon:{width:42,height:42,borderRadius:14,backgroundColor:C.rustSoft,alignItems:"center",justifyContent:"center"},
+  languageSelectCopy:{flex:1},
+  languageSelectLabel:{color:C.ink,fontSize:14,fontWeight:"900"},
+  languageSelectHint:{marginTop:2,color:C.sub,fontSize:10},
+  languageNativeWrap:{alignItems:"flex-end",gap:3},
+  languageNative:{color:"#8B7B70",fontSize:10,fontWeight:"700"},
 
   recordedBanner:{flexDirection:"row",alignItems:"center",gap:7,backgroundColor:"#EDF2E9",borderRadius:12,padding:10,marginBottom:10},
   recordedDot:{width:7,height:7,borderRadius:4,backgroundColor:C.olive},
@@ -523,8 +649,9 @@ const styles=StyleSheet.create({
   libraryList:{gap:11},
   libraryCard:{backgroundColor:C.card,borderWidth:1,borderColor:C.border,borderRadius:20,padding:16},
   libraryCardPressed:{opacity:.8,transform:[{scale:.99}]},
-  libraryTop:{flexDirection:"row",justifyContent:"space-between"},
-  culture:{fontSize:9,fontWeight:"900",letterSpacing:1,color:C.rust,flex:1},
+  libraryTop:{flexDirection:"row",justifyContent:"space-between",alignItems:"center"},
+  culturePill:{flexDirection:"row",alignItems:"center",gap:5,backgroundColor:C.rustSoft,borderRadius:999,paddingHorizontal:8,paddingVertical:5},
+  culture:{fontSize:8,fontWeight:"900",letterSpacing:.8,color:C.rust},
   number:{fontSize:10,fontWeight:"900",color:"#C0B1A6"},
   libraryCardTitle:{fontSize:21,fontWeight:"900",color:C.ink,marginTop:13},
   libraryCardCopy:{fontSize:12,lineHeight:18,color:C.sub,marginTop:5},
@@ -558,7 +685,6 @@ const styles=StyleSheet.create({
   recordBody:{flex:1,alignItems:"center",justifyContent:"center"},
   recordOrbit:{width:158,height:158,borderRadius:79,borderWidth:1,borderColor:"#6B5547",alignItems:"center",justifyContent:"center"},
   recordCore:{width:100,height:100,borderRadius:50,backgroundColor:C.rust,alignItems:"center",justifyContent:"center"},
-  recordMic:{color:"#FFF",fontSize:40},
   recordTitle:{fontSize:30,fontWeight:"900",color:"#FFF8F1",marginTop:28},
   recordTime:{fontSize:21,color:C.gold,marginTop:6,fontVariant:["tabular-nums"]},
   recordHint:{maxWidth:330,textAlign:"center",fontSize:12,lineHeight:18,color:"#B9AAA1",marginTop:13},
@@ -567,6 +693,19 @@ const styles=StyleSheet.create({
   stopText:{fontSize:14,fontWeight:"900",color:C.dark},
 
   overlay:{flex:1,backgroundColor:"rgba(38,31,26,.45)",justifyContent:"flex-end"},
+  languageSheet:{backgroundColor:C.card,borderTopLeftRadius:30,borderTopRightRadius:30,padding:20,paddingBottom:30,maxHeight:"86%"},
+  languageSheetTitle:{fontSize:27,lineHeight:31,fontWeight:"900",color:C.ink,marginTop:7},
+  languageSheetCopy:{fontSize:12,lineHeight:18,color:C.sub,marginTop:7,marginBottom:14},
+  languageList:{gap:8},
+  languageOption:{borderWidth:1,borderColor:C.border,borderRadius:16,padding:11,flexDirection:"row",alignItems:"center",gap:10,backgroundColor:"#FFFCF8"},
+  languageOptionActive:{backgroundColor:"#FFF7F2",borderColor:"#D9A58C"},
+  languageOptionPressed:{opacity:.8},
+  languageOptionIcon:{width:36,height:36,borderRadius:12,backgroundColor:C.rustSoft,alignItems:"center",justifyContent:"center"},
+  languageOptionIconActive:{backgroundColor:C.rust},
+  languageOptionLabel:{fontSize:13,fontWeight:"900",color:C.ink},
+  languageOptionLabelActive:{color:"#8F4024"},
+  languageOptionHint:{marginTop:2,fontSize:9,color:C.sub},
+  languageOptionNative:{fontSize:10,fontWeight:"800",color:"#8D7E74",maxWidth:90,textAlign:"right"},
   authSheet:{backgroundColor:C.card,borderTopLeftRadius:28,borderTopRightRadius:28,padding:20,paddingBottom:32},
   sheetHandle:{width:42,height:5,borderRadius:3,backgroundColor:"#D8CABC",alignSelf:"center",marginBottom:18},
   authTitle:{fontSize:27,lineHeight:32,fontWeight:"900",color:C.ink,marginTop:7},
