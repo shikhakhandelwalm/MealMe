@@ -13,6 +13,7 @@ import {
   View,
 } from "react-native";
 import { StatusBar } from "expo-status-bar";
+import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import {
   AudioModule,
   RecordingPresets,
@@ -62,16 +63,86 @@ const SAMPLE_NIMBU =
   "नींबू पानी के लिए लेमन चाहिए, सॉल्ट, पेपर और थोड़ा सा चीनी. Mix everything well in water, add lots of ice and enjoy.";
 
 const STARTERS: Recipe[] = [
-  { id:"1",title:"Chana Masala",culture:"India",description:"Tomato, chickpeas and warming masala.",ingredients:["Chickpeas","Tomato","Onion","Masala"],method:["Cook onion and tomato with masala.","Add chickpeas and simmer until rich."],pairing:"Roti, rice or cucumber salad.",source:"Starter recipe" },
-  { id:"2",title:"Tortilla Española",culture:"Spain",description:"Soft potato and egg tortilla.",ingredients:["Eggs","Potato","Onion","Olive oil"],method:["Cook potatoes slowly.","Fold into eggs and cook until just set."],pairing:"A crisp salad.",source:"Starter recipe" },
-  { id:"3",title:"Miso Soup",culture:"Japan",description:"Light broth with miso, tofu and scallions.",ingredients:["Miso","Tofu","Scallions","Broth"],method:["Warm the broth.","Dissolve miso gently and add tofu."],pairing:"Rice bowls or noodles.",source:"Starter recipe" },
-  { id:"4",title:"Shakshuka",culture:"North Africa",description:"Eggs in spiced tomato-pepper sauce.",ingredients:["Eggs","Tomato","Pepper","Spices"],method:["Cook the tomato-pepper base.","Add eggs and cover until set."],pairing:"Warm bread.",source:"Starter recipe" },
-  { id:"5",title:"Jollof Rice",culture:"West Africa",description:"Bold tomato-pepper rice.",ingredients:["Rice","Tomato","Pepper","Spices"],method:["Cook the sauce.","Steam rice in the seasoned base."],pairing:"Grilled vegetables or protein.",source:"Starter recipe" },
-  { id:"6",title:"Pho Gà",culture:"Vietnam",description:"Fragrant chicken noodle soup.",ingredients:["Chicken","Rice noodles","Herbs","Aromatics"],method:["Build the aromatic broth.","Assemble noodles, chicken and herbs."],pairing:"Lime, herbs and chilli.",source:"Starter recipe" },
-  { id:"7",title:"Arepas",culture:"Venezuela / Colombia",description:"Golden cornmeal cakes.",ingredients:["Cornmeal","Water","Salt"],method:["Mix and rest the dough.","Shape and cook until golden."],pairing:"Cheese, beans or avocado.",source:"Starter recipe" },
-  { id:"8",title:"Greek Village Salad",culture:"Greece",description:"Tomato, cucumber, olives and feta.",ingredients:["Tomato","Cucumber","Olives","Feta"],method:["Cut vegetables generously.","Dress simply and finish with feta."],pairing:"Warm bread.",source:"Starter recipe" },
-  { id:"9",title:"Feijoada",culture:"Brazil",description:"Slow-cooked black beans.",ingredients:["Black beans","Onion","Garlic","Seasoning"],method:["Cook aromatics.","Simmer beans until deeply flavoured."],pairing:"Rice and fresh sides.",source:"Starter recipe" },
-  { id:"10",title:"Nimbu Pani",culture:"India",description:"Lemon, sugar, salt and ice.",ingredients:["Lemon","Sugar","Salt","Ice"],method:["Mix lemon, sugar and salt with water.","Pour over lots of ice."],pairing:"A hot afternoon or spicy meal.",source:"Starter recipe" },
+  {
+    id:"1", title:"Chana Masala", culture:"India",
+    description:"A homestyle chickpea curry with onion, tomato, ginger, garlic and warming spices.",
+    ingredients:["2 cups cooked chickpeas","1 medium onion, finely chopped","2 tomatoes, chopped","1 tsp grated ginger","2 garlic cloves, minced","1 tsp cumin seeds","1 tsp coriander powder","½ tsp turmeric","½ tsp garam masala","½ tsp chilli powder, or to taste","1 tbsp oil","Salt to taste","½ cup water","Fresh coriander and lemon to finish"],
+    method:["Heat oil and crackle the cumin seeds.","Add onion and cook until soft and lightly golden.","Add ginger and garlic; cook until fragrant.","Add tomatoes, turmeric, coriander powder, chilli powder and salt. Cook until the tomatoes break down and the oil begins to separate.","Add chickpeas and water. Simmer 12–15 minutes, lightly crushing a few chickpeas to thicken the gravy.","Finish with garam masala, coriander and a squeeze of lemon."],
+    pairing:"Serve with roti, naan or steamed rice, plus sliced onion or cucumber on the side.",
+    source:"Starter recipe"
+  },
+  {
+    id:"2", title:"Tortilla Española", culture:"Spain",
+    description:"A classic Spanish potato-and-egg tortilla with a tender centre and deeply savoury flavour.",
+    ingredients:["5 large eggs","3 medium potatoes, thinly sliced","1 small onion, thinly sliced","¾ cup olive oil for gentle frying","1 tsp salt, plus more to taste","Black pepper, optional"],
+    method:["Heat olive oil over medium-low heat and add the sliced potatoes and onion.","Cook gently for 15–20 minutes until the potatoes are tender but not browned.","Drain the potatoes and onion, reserving a little oil.","Beat eggs with salt, then fold in the warm potato mixture. Rest 5 minutes.","Heat 1 tbsp reserved oil in a non-stick pan and pour in the mixture. Cook over medium-low heat until the edges set.","Invert onto a plate, slide back into the pan and cook the second side until just set in the middle."],
+    pairing:"Serve warm or at room temperature with a simple tomato salad, olives or crusty bread.",
+    source:"Starter recipe"
+  },
+  {
+    id:"3", title:"Miso Soup", culture:"Japan",
+    description:"A light, savoury soup with miso, tofu, wakame and scallions.",
+    ingredients:["4 cups dashi or light vegetable broth","3 tbsp miso paste","150 g soft or silken tofu, cubed","1 tbsp dried wakame","2 scallions, thinly sliced"],
+    method:["Warm the dashi or broth in a saucepan without bringing it to a hard boil.","Soak wakame in a little water until softened, then drain.","Add tofu and wakame to the warm broth and heat gently.","Place miso in a small bowl, whisk in a ladle of hot broth until smooth, then stir the mixture back into the pot.","Keep the soup below a boil after adding miso.","Serve immediately with sliced scallions."],
+    pairing:"Serve alongside rice, grilled vegetables, noodles or a simple Japanese breakfast.",
+    source:"Starter recipe"
+  },
+  {
+    id:"4", title:"Shakshuka", culture:"North Africa / Middle East",
+    description:"Eggs gently poached in a warmly spiced tomato and pepper sauce.",
+    ingredients:["4 eggs","1 tbsp olive oil","1 small onion, diced","1 red bell pepper, diced","2 garlic cloves, minced","1 can crushed tomatoes (398 ml)","1 tsp cumin","1 tsp paprika","¼ tsp chilli flakes, optional","Salt and pepper to taste","Fresh parsley or cilantro"],
+    method:["Heat olive oil and sauté onion and bell pepper until soft.","Add garlic, cumin, paprika and chilli flakes; cook for 30 seconds.","Pour in crushed tomatoes, season with salt and pepper, and simmer 8–10 minutes until slightly thickened.","Make four small wells in the sauce and crack an egg into each one.","Cover and cook over low heat until the whites are set but yolks remain soft, about 5–7 minutes.","Finish with fresh herbs."],
+    pairing:"Serve with warm pita, sourdough or flatbread for scooping up the sauce.",
+    source:"Starter recipe"
+  },
+  {
+    id:"5", title:"Jollof Rice", culture:"West Africa",
+    description:"A deeply flavoured one-pot rice dish cooked in a rich tomato-pepper base.",
+    ingredients:["2 cups long-grain parboiled rice","1 red bell pepper","2 tomatoes","1 small onion","2 tbsp tomato paste","2 cups stock","1 tsp dried thyme","1 tsp curry powder","1 bay leaf","½ tsp smoked paprika","2 tbsp oil","Salt and pepper to taste"],
+    method:["Blend bell pepper, tomatoes and half the onion until smooth.","Heat oil and sauté the remaining onion until soft.","Add tomato paste and cook 2–3 minutes, then add the blended pepper mixture.","Season with thyme, curry powder, paprika, bay leaf, salt and pepper. Cook until reduced and slightly glossy.","Stir in washed rice and stock, cover tightly and cook on low heat until the rice is tender and the liquid is absorbed.","Rest 10 minutes, then fluff gently."],
+    pairing:"Serve with grilled chicken, plantain, vegetables, salad or your favourite protein.",
+    source:"Starter recipe"
+  },
+  {
+    id:"6", title:"Pho Gà", culture:"Vietnam",
+    description:"A fragrant chicken noodle soup with aromatic broth, rice noodles and fresh herbs.",
+    ingredients:["1 small whole chicken or 4 bone-in chicken thighs","2 litres water","1 onion, halved","1 thumb-size piece ginger, halved","2 star anise","1 small cinnamon stick","1 tbsp fish sauce","250 g flat rice noodles","Bean sprouts","Thai basil or cilantro","Lime wedges","Fresh chilli, optional"],
+    method:["Char the onion and ginger in a dry pan until lightly blackened at the edges.","Add chicken, water, onion, ginger, star anise and cinnamon to a pot. Simmer gently until the chicken is cooked and tender.","Remove the chicken, cool slightly and shred the meat.","Strain the broth, return it to the pot and season with fish sauce and salt as needed.","Prepare rice noodles according to package directions.","Divide noodles and chicken among bowls, ladle over hot broth and finish with sprouts, herbs, lime and chilli."],
+    pairing:"Best served immediately with extra herbs, lime and chilli at the table.",
+    source:"Starter recipe"
+  },
+  {
+    id:"7", title:"Arepas", culture:"Venezuela / Colombia",
+    description:"Golden cornmeal cakes with a crisp outside and soft centre, ready for your favourite fillings.",
+    ingredients:["2 cups pre-cooked white cornmeal (masarepa)","2½ cups warm water","1 tsp salt","1 tsp oil, plus more for the pan"],
+    method:["Mix warm water and salt in a bowl.","Gradually stir in the cornmeal and let the dough rest for 5 minutes.","Divide into 8 portions and shape into thick discs about 1.5 cm thick.","Heat a lightly oiled skillet over medium heat.","Cook arepas 5–7 minutes per side until golden and firm.","For a drier centre, finish in a 190°C oven for 8–10 minutes, then split and fill."],
+    pairing:"Fill with cheese, black beans, avocado, shredded chicken or scrambled eggs.",
+    source:"Starter recipe"
+  },
+  {
+    id:"8", title:"Greek Village Salad", culture:"Greece",
+    description:"A rustic salad of ripe tomato, cucumber, olives, feta and oregano.",
+    ingredients:["3 ripe tomatoes, cut into wedges","1 cucumber, thickly sliced","½ red onion, thinly sliced","½ cup Kalamata olives","150 g feta","2 tbsp extra-virgin olive oil","1 tsp dried oregano","1 tsp red wine vinegar, optional","Salt to taste"],
+    method:["Add tomatoes, cucumber, onion and olives to a serving bowl.","Season lightly with salt and toss gently.","Place the feta in a large piece on top or break it into generous chunks.","Drizzle with olive oil and optional vinegar.","Finish with dried oregano and serve immediately."],
+    pairing:"Serve with grilled foods, warm pita, roasted potatoes or as a light lunch with bread.",
+    source:"Starter recipe"
+  },
+  {
+    id:"9", title:"Feijoada", culture:"Brazil",
+    description:"A comforting black-bean stew with onion, garlic and slow-cooked savoury depth.",
+    ingredients:["2 cups cooked black beans with some cooking liquid","1 tbsp oil","1 medium onion, chopped","3 garlic cloves, minced","1 bay leaf","½ tsp smoked paprika","1 cup vegetable stock or water","Salt and black pepper to taste","Orange wedges and parsley to serve"],
+    method:["Heat oil and cook onion until soft and golden.","Add garlic, bay leaf and smoked paprika; cook until fragrant.","Stir in black beans and stock.","Simmer gently for 20–25 minutes, mashing a small portion of the beans to thicken the stew.","Season with salt and pepper and remove the bay leaf.","Finish with parsley and serve with orange wedges."],
+    pairing:"Serve with rice, sautéed greens and orange wedges.",
+    source:"Starter recipe"
+  },
+  {
+    id:"10", title:"Nimbu Pani", culture:"India",
+    description:"A bright, salty-sweet Indian lemonade made with fresh lemon and plenty of ice.",
+    ingredients:["Juice of 1 large lemon","1–2 tbsp sugar or sugar syrup, to taste","A pinch of salt","A pinch of black salt, optional","A pinch of black pepper","1 cup cold water or sparkling water","Plenty of ice","Mint leaves, optional"],
+    method:["Add lemon juice, sugar, salt, black salt and pepper to a glass or small jug.","Stir well until the sugar dissolves.","Add cold water and taste, adjusting sweetness, salt or lemon as needed.","Fill a tall glass generously with ice.","Pour the nimbu pani over the ice and finish with mint if you like."],
+    pairing:"Best served very cold on a hot afternoon or alongside spicy food.",
+    source:"Starter recipe"
+  },
 ];
 
 function makeRecipe(text: string): Omit<Recipe, "id" | "culture" | "source"> {
@@ -368,8 +439,14 @@ export default function App() {
             <Text style={styles.miniKicker}>SAVE YOUR RECIPE</Text>
             <Text style={styles.authTitle}>Sign in to create your library.</Text>
             <Text style={styles.authCopy}>Recording and generating stay guest-first. We only ask for an account when you save.</Text>
-            <Pressable onPress={finishMockLogin} style={styles.apple}><Text style={styles.appleText}>  Continue with Apple</Text></Pressable>
-            <Pressable onPress={finishMockLogin} style={styles.google}><Text style={styles.googleText}>G  Continue with Google</Text></Pressable>
+            <Pressable onPress={finishMockLogin} style={styles.apple}>
+              <Ionicons name="logo-apple" size={21} color="#FFFFFF" />
+              <Text style={styles.appleText}>Continue with Apple</Text>
+            </Pressable>
+            <Pressable onPress={finishMockLogin} style={styles.google}>
+              <MaterialCommunityIcons name="gmail" size={21} color="#EA4335" />
+              <Text style={styles.googleText}>Continue with Google</Text>
+            </Pressable>
             <Text style={styles.mock}>UI test only — real OAuth comes later.</Text>
           </Pressable>
         </Pressable>
@@ -494,9 +571,9 @@ const styles=StyleSheet.create({
   sheetHandle:{width:42,height:5,borderRadius:3,backgroundColor:"#D8CABC",alignSelf:"center",marginBottom:18},
   authTitle:{fontSize:27,lineHeight:32,fontWeight:"900",color:C.ink,marginTop:7},
   authCopy:{fontSize:12,lineHeight:19,color:C.sub,marginTop:7,marginBottom:16},
-  apple:{backgroundColor:"#111",borderRadius:14,paddingVertical:15,alignItems:"center"},
+  apple:{backgroundColor:"#111",borderRadius:14,paddingVertical:15,alignItems:"center",justifyContent:"center",flexDirection:"row",gap:9},
   appleText:{color:"#FFF",fontWeight:"900"},
-  google:{marginTop:9,borderWidth:1,borderColor:C.border,backgroundColor:"#FFF",borderRadius:14,paddingVertical:15,alignItems:"center"},
+  google:{marginTop:9,borderWidth:1,borderColor:C.border,backgroundColor:"#FFF",borderRadius:14,paddingVertical:15,alignItems:"center",justifyContent:"center",flexDirection:"row",gap:9},
   googleText:{color:C.ink,fontWeight:"900"},
   mock:{marginTop:10,textAlign:"center",fontSize:9,color:"#998A80"},
 });
