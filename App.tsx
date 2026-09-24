@@ -130,6 +130,90 @@ const formatDuration = (milliseconds = 0) => {
   return `${minutes}:${seconds}`;
 };
 
+const RECIPE_ACTIONS = [
+  "add",
+  "mix",
+  "stir",
+  "cook",
+  "boil",
+  "fry",
+  "bake",
+  "heat",
+  "pour",
+  "blend",
+  "whisk",
+  "serve",
+  "simmer",
+  "roast",
+  "chop",
+  "slice",
+  "cut",
+];
+
+const RECIPE_UNITS = [
+  "cup",
+  "cups",
+  "tablespoon",
+  "tablespoons",
+  "tbsp",
+  "teaspoon",
+  "teaspoons",
+  "tsp",
+  "gram",
+  "grams",
+  "kg",
+  "ml",
+  "liter",
+  "litre",
+  "pinch",
+  "handful",
+  "piece",
+  "pieces",
+  "clove",
+  "cloves",
+];
+
+const structureTranscriptLocally = (source: string): RecipeDraft => {
+  const parts = source
+    .trim()
+    .split(/[.!?\n]+/)
+    .map((part) => part.replace(/\s+/g, " ").trim())
+    .filter(Boolean);
+
+  const hasAction = (part: string) => {
+    const lower = part.toLowerCase();
+    return RECIPE_ACTIONS.some((action) => lower.includes(action));
+  };
+
+  const looksLikeIngredient = (part: string) => {
+    const lower = part.toLowerCase();
+    const hasUnit = RECIPE_UNITS.some((unit) => lower.includes(unit));
+    const hasNumber = /\d/.test(part);
+    return hasUnit || hasNumber;
+  };
+
+  const ingredients = parts
+    .filter((part) => looksLikeIngredient(part) && !hasAction(part))
+    .slice(0, 24);
+
+  const method = parts
+    .filter((part) => hasAction(part))
+    .slice(0, 12);
+
+  return {
+    title: "Recipe preview",
+    ingredients:
+      ingredients.length > 0
+        ? ingredients
+        : ["Review the transcript and add ingredients before saving."],
+    method: method.length > 0 ? method : parts.slice(0, 8),
+    pairing:
+      /tea|coffee|juice|lassi|smoothie|lemonade|drink/i.test(source)
+        ? "Serve at your preferred temperature."
+        : "Serve fresh; pairing can be personalized later.",
+  };
+};
+
 export default function App() {
   const recorder = useAudioRecorder(MEALME_RECORDING_OPTIONS);
   const recorderState = useAudioRecorderState(recorder, 200);
@@ -403,27 +487,7 @@ export default function App() {
     if (!hasTranscript || isTranscribing) return;
     if (hasGeneratedRecipe && !transcriptChangedAfterGeneration) return;
 
-    const clean = transcript.trim();
-
-    // Temporary deterministic structuring so we can validate UI/state logic
-    // before introducing an LLM. It will be replaced in a later loop.
-    const sentences = clean
-      .split(/[.!?\n]+/)
-      .map((line) => line.trim())
-      .filter(Boolean);
-
-    setRecipe({
-      title: sentences[0]?.slice(0, 56) || "Untitled recipe",
-      ingredients: [
-        "Ingredient extraction comes in the recipe-intelligence loop.",
-      ],
-      method:
-        sentences.length > 1
-          ? sentences.slice(1, 6)
-          : ["Method generation comes in the recipe-intelligence loop."],
-      pairing: "Pairing guidance will be added after the core capture flow is locked.",
-    });
-
+    setRecipe(structureTranscriptLocally(transcript));
     setGeneratedFrom(transcript);
   };
 
