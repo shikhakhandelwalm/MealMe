@@ -53,6 +53,26 @@ type SeedRecipe = {
   accent: string;
 };
 
+type RecipeBookName =
+  | "Family Recipes"
+  | "Trips"
+  | "Drinks"
+  | "Friends"
+  | "Festivals";
+
+type PhotoChoice = "none" | "upload" | "ai";
+
+type SavedRecipe = {
+  id: string;
+  title: string;
+  book: RecipeBookName;
+  shelf: string;
+  tags: string[];
+  photoChoice: PhotoChoice;
+  transcript: string;
+  recipe: RecipeDraft;
+};
+
 const SEED_RECIPES: SeedRecipe[] = [
   { id: "1", title: "Chana Masala", culture: "India", description: "Spiced chickpeas with tomato, onion and warming masala.", accent: "North Indian" },
   { id: "2", title: "Tortilla Española", culture: "Spain", description: "Classic potato and egg tortilla cooked slowly until tender.", accent: "Spanish" },
@@ -64,6 +84,18 @@ const SEED_RECIPES: SeedRecipe[] = [
   { id: "8", title: "Greek Village Salad", culture: "Greece", description: "Tomato, cucumber, olives and feta with olive oil.", accent: "Greek" },
   { id: "9", title: "Feijoada", culture: "Brazil", description: "Slow-cooked black beans with a rich, comforting base.", accent: "Brazilian" },
   { id: "10", title: "Nimbu Pani", culture: "India", description: "Fresh lemon, sugar, salt and ice in a casual family-style drink.", accent: "Indian" },
+];
+
+const RECIPE_BOOKS: {
+  name: RecipeBookName;
+  color: string;
+  subtitle: string;
+}[] = [
+  { name: "Family Recipes", color: "#7A3E3A", subtitle: "Recipes worth passing down." },
+  { name: "Trips", color: "#3F7373", subtitle: "Flavours discovered away from home." },
+  { name: "Drinks", color: "#7B8E4B", subtitle: "Sips, coolers, teas and favourites." },
+  { name: "Friends", color: "#C56F61", subtitle: "Recipes shared by people you love." },
+  { name: "Festivals", color: "#C98B2E", subtitle: "Food tied to celebrations and traditions." },
 ];
 
 const MEALME_RECORDING_OPTIONS = {
@@ -118,6 +150,16 @@ export default function App() {
   const [activeView, setActiveView] = useState<"capture" | "library">("capture");
   const [selectedSeedRecipe, setSelectedSeedRecipe] = useState<SeedRecipe | null>(null);
   const [transcriptionError, setTranscriptionError] = useState<string | null>(null);
+  const [selectedBook, setSelectedBook] = useState<RecipeBookName | null>(null);
+  const [savedRecipes, setSavedRecipes] = useState<SavedRecipe[]>([]);
+  const [selectedSavedRecipe, setSelectedSavedRecipe] = useState<SavedRecipe | null>(null);
+  const [saveModalOpen, setSaveModalOpen] = useState(false);
+  const [saveBook, setSaveBook] = useState<RecipeBookName>("Family Recipes");
+  const [saveShelf, setSaveShelf] = useState("From Me");
+  const [saveTags, setSaveTags] = useState("");
+  const [photoChoice, setPhotoChoice] = useState<PhotoChoice>("none");
+  const [pendingSaveAfterAuth, setPendingSaveAfterAuth] = useState(false);
+  const [librarySearch, setLibrarySearch] = useState("");
 
   const transcriptVersion = useRef(0);
 
@@ -251,6 +293,96 @@ export default function App() {
     setGeneratedFrom(transcript);
   };
 
+  const suggestBook = (): RecipeBookName => {
+    const haystack = `${recipe.title} ${transcript}`.toLowerCase();
+
+    if (/tea|coffee|lemonade|juice|drink|smoothie|lassi|pani|mocktail|cooler/.test(haystack)) {
+      return "Drinks";
+    }
+    if (/diwali|holi|eid|christmas|thanksgiving|festival|celebration/.test(haystack)) {
+      return "Festivals";
+    }
+    if (/trip|travel|vacation|mexico|restaurant|hotel|resort/.test(haystack)) {
+      return "Trips";
+    }
+    if (/friend|neha|priya|colleague/.test(haystack)) {
+      return "Friends";
+    }
+    return "Family Recipes";
+  };
+
+  const suggestShelf = () => {
+    const haystack = transcript.toLowerCase();
+    if (/grandma|grandmother|nani|dadi/.test(haystack)) return "From Grandma";
+    if (/mom|mother|mummy|mama/.test(haystack)) return "From Mom";
+    if (/dad|father|papa/.test(haystack)) return "From Dad";
+    if (/friend|neha|priya|colleague/.test(haystack)) return "From a Friend";
+    if (/mexico/.test(haystack)) return "Mexico";
+    return "From Me";
+  };
+
+  const openSaveFlow = () => {
+    setSaveBook(suggestBook());
+    setSaveShelf(suggestShelf());
+    setSaveTags("");
+    setPhotoChoice("none");
+    setSaveModalOpen(true);
+  };
+
+  const handleSavePress = () => {
+    if (!isAuthenticated) {
+      setPendingSaveAfterAuth(true);
+      setAuthModalOpen(true);
+      return;
+    }
+    openSaveFlow();
+  };
+
+  const saveRecipeToBook = () => {
+    const shelf = saveShelf.trim() || "From Me";
+    const tags = saveTags
+      .split(",")
+      .map((tag) => tag.trim())
+      .filter(Boolean);
+
+    const saved: SavedRecipe = {
+      id: `${Date.now()}`,
+      title: recipe.title || "Untitled recipe",
+      book: saveBook,
+      shelf,
+      tags,
+      photoChoice,
+      transcript,
+      recipe,
+    };
+
+    setSavedRecipes((current) => [saved, ...current]);
+    setSaveModalOpen(false);
+    setSelectedBook(saveBook);
+    setActiveView("library");
+    Alert.alert("Recipe saved", `Saved to ${saveBook} → ${shelf}`);
+  };
+
+  const currentBookRecipes = useMemo(() => {
+    if (!selectedBook) return [];
+    const query = librarySearch.trim().toLowerCase();
+
+    return savedRecipes.filter((item) => {
+      if (item.book !== selectedBook) return false;
+      if (!query) return true;
+      return [
+        item.title,
+        item.shelf,
+        ...item.tags,
+      ].some((value) => value.toLowerCase().includes(query));
+    });
+  }, [savedRecipes, selectedBook, librarySearch]);
+
+  const currentShelves = useMemo(
+    () => Array.from(new Set(currentBookRecipes.map((item) => item.shelf))),
+    [currentBookRecipes]
+  );
+
   const rerecord = () => {
     setAudioUri(null);
     setTranscript("");
@@ -366,29 +498,133 @@ export default function App() {
 
           ) : (
             <View>
-              <View style={styles.libraryHeaderBlock}>
-                <Text style={styles.eyebrow}>YOUR RECIPE LIBRARY</Text>
-                <Text style={styles.libraryTitle}>A world of recipes, in one place.</Text>
-                <Text style={styles.librarySubtitle}>
-                  These 10 starter recipes are here to preview the library experience.
-                  Your own saved recipes will live here after sign-in.
-                </Text>
-              </View>
+              {!selectedBook ? (
+                <>
+                  <View style={styles.libraryHeaderBlock}>
+                    <Text style={styles.eyebrow}>MY RECIPE BOOKS</Text>
+                    <Text style={styles.libraryTitle}>Your recipes, organised like memories.</Text>
+                    <Text style={styles.librarySubtitle}>
+                      Choose a book. Inside, recipes are grouped on shelves by who or where they came from.
+                    </Text>
+                  </View>
 
-              <View style={styles.seedGrid}>
-                {SEED_RECIPES.map((item) => (
+                  <View style={styles.bookGrid}>
+                    {RECIPE_BOOKS.map((book) => {
+                      const count = savedRecipes.filter((item) => item.book === book.name).length;
+                      return (
+                        <Pressable
+                          key={book.name}
+                          style={[styles.bookCard, { backgroundColor: book.color }]}
+                          onPress={() => {
+                            setLibrarySearch("");
+                            setSelectedBook(book.name);
+                          }}
+                        >
+                          <Text style={styles.bookKicker}>RECIPE BOOK</Text>
+                          <Text style={styles.bookTitle}>{book.name}</Text>
+                          <Text style={styles.bookSubtitle}>{book.subtitle}</Text>
+                          <View style={styles.bookFooter}>
+                            <Text style={styles.bookCount}>
+                              {count} {count === 1 ? "recipe" : "recipes"}
+                            </Text>
+                            <Text style={styles.bookArrow}>→</Text>
+                          </View>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </>
+              ) : (
+                <>
                   <Pressable
-                    key={item.id}
-                    style={styles.seedCard}
-                    onPress={() => setSelectedSeedRecipe(item)}
+                    onPress={() => {
+                      setSelectedBook(null);
+                      setLibrarySearch("");
+                    }}
                   >
-                    <Text style={styles.seedCulture}>{item.culture}</Text>
-                    <Text style={styles.seedTitle}>{item.title}</Text>
-                    <Text style={styles.seedDescription}>{item.description}</Text>
-                    <Text style={styles.seedOpen}>View recipe →</Text>
+                    <Text style={styles.backLink}>← My Recipe Books</Text>
                   </Pressable>
-                ))}
-              </View>
+
+                  <Text style={styles.libraryTitle}>{selectedBook}</Text>
+                  <Text style={styles.librarySubtitle}>
+                    Shelves are based on the source you choose when saving a recipe.
+                  </Text>
+
+                  <TextInput
+                    value={librarySearch}
+                    onChangeText={setLibrarySearch}
+                    placeholder="Search recipes, people or tags"
+                    style={styles.librarySearch}
+                  />
+
+                  {currentShelves.length === 0 ? (
+                    <View style={styles.emptyBookCard}>
+                      <Text style={styles.emptyBookTitle}>This book is waiting for its first recipe.</Text>
+                      <Text style={styles.emptyBookText}>
+                        Record a recipe, generate it, then save it here.
+                      </Text>
+                      <Pressable
+                        style={styles.emptyBookButton}
+                        onPress={() => setActiveView("capture")}
+                      >
+                        <Text style={styles.emptyBookButtonText}>+ Add Recipe</Text>
+                      </Pressable>
+                    </View>
+                  ) : (
+                    currentShelves.map((shelf) => (
+                      <View key={shelf} style={styles.shelfSection}>
+                        <View style={styles.shelfHeader}>
+                          <Text style={styles.shelfTitle}>{shelf}</Text>
+                          <Text style={styles.shelfCount}>
+                            {currentBookRecipes.filter((item) => item.shelf === shelf).length}
+                          </Text>
+                        </View>
+                        <ScrollView
+                          horizontal
+                          showsHorizontalScrollIndicator={false}
+                          contentContainerStyle={styles.shelfRow}
+                        >
+                          {currentBookRecipes
+                            .filter((item) => item.shelf === shelf)
+                            .map((item) => (
+                              <Pressable
+                                key={item.id}
+                                style={styles.savedRecipeCard}
+                                onPress={() => setSelectedSavedRecipe(item)}
+                              >
+                                <View style={styles.recipePhoto}>
+                                  <Text style={styles.recipePhotoIcon}>
+                                    {item.photoChoice === "upload" ? "▣" : item.photoChoice === "ai" ? "✦" : "◌"}
+                                  </Text>
+                                  <Text style={styles.recipePhotoLabel}>
+                                    {item.photoChoice === "upload"
+                                      ? "Uploaded photo"
+                                      : item.photoChoice === "ai"
+                                      ? "AI image"
+                                      : "Add a photo"}
+                                  </Text>
+                                </View>
+                                <View style={styles.savedRecipeBody}>
+                                  <Text style={styles.savedRecipeTitle}>{item.title}</Text>
+                                  <Text style={styles.savedRecipeSource}>{item.shelf}</Text>
+                                  {item.tags.length > 0 ? (
+                                    <View style={styles.tagRow}>
+                                      {item.tags.slice(0, 3).map((tag) => (
+                                        <View key={tag} style={styles.tagPill}>
+                                          <Text style={styles.tagPillText}>{tag}</Text>
+                                        </View>
+                                      ))}
+                                    </View>
+                                  ) : null}
+                                </View>
+                              </Pressable>
+                            ))}
+                        </ScrollView>
+                      </View>
+                    ))
+                  )}
+                </>
+              )}
             </View>
           )}
 
@@ -459,10 +695,10 @@ export default function App() {
                   onPress={() => {
                     setIsAuthenticated(true);
                     setAuthModalOpen(false);
-                    Alert.alert(
-                      "Apple sign-in preview",
-                      "The UI flow is ready. Native Apple authentication will be connected in the auth loop."
-                    );
+                    if (pendingSaveAfterAuth) {
+                      setPendingSaveAfterAuth(false);
+                      setTimeout(openSaveFlow, 0);
+                    }
                   }}
                 >
                   <Text style={styles.appleButtonText}>  Continue with Apple</Text>
@@ -473,10 +709,10 @@ export default function App() {
                   onPress={() => {
                     setIsAuthenticated(true);
                     setAuthModalOpen(false);
-                    Alert.alert(
-                      "Google sign-in preview",
-                      "The UI flow is ready. Google authentication will be connected in the auth loop."
-                    );
+                    if (pendingSaveAfterAuth) {
+                      setPendingSaveAfterAuth(false);
+                      setTimeout(openSaveFlow, 0);
+                    }
                   }}
                 >
                   <Text style={styles.googleButtonText}>G  Continue with Google</Text>
@@ -485,6 +721,142 @@ export default function App() {
                 <Text style={styles.authFootnote}>
                   No email/password form in the MVP unless we decide we actually need it.
                 </Text>
+              </Pressable>
+            </Pressable>
+          </Modal>
+
+          <Modal
+            visible={saveModalOpen}
+            animationType="slide"
+            transparent
+            onRequestClose={() => setSaveModalOpen(false)}
+          >
+            <Pressable
+              style={styles.modalBackdrop}
+              onPress={() => setSaveModalOpen(false)}
+            >
+              <Pressable style={styles.saveSheet} onPress={() => {}}>
+                <View style={styles.sheetHandle} />
+                <Text style={styles.sheetTitle}>Save Recipe</Text>
+                <Text style={styles.sheetSubtitle}>
+                  MealMe can suggest a book and shelf. You stay in control of both.
+                </Text>
+
+                <Text style={styles.fieldLabel}>RECIPE NAME</Text>
+                <View style={styles.readOnlyField}>
+                  <Text style={styles.readOnlyFieldText}>{recipe.title || "Untitled recipe"}</Text>
+                </View>
+
+                <Text style={styles.fieldLabel}>BOOK · AI SUGGESTED, EDITABLE</Text>
+                <View style={styles.choiceWrap}>
+                  {RECIPE_BOOKS.map((book) => (
+                    <Pressable
+                      key={book.name}
+                      style={[
+                        styles.choicePill,
+                        saveBook === book.name && styles.choicePillActive,
+                      ]}
+                      onPress={() => setSaveBook(book.name)}
+                    >
+                      <Text
+                        style={[
+                          styles.choicePillText,
+                          saveBook === book.name && styles.choicePillTextActive,
+                        ]}
+                      >
+                        {book.name}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+
+                <Text style={styles.fieldLabel}>SHELF / SOURCE · AI SUGGESTED, EDITABLE</Text>
+                <TextInput
+                  value={saveShelf}
+                  onChangeText={setSaveShelf}
+                  placeholder="From Mom, From Priya, Mexico..."
+                  style={styles.saveInput}
+                />
+
+                <Text style={styles.fieldLabel}>TAGS · OPTIONAL, ADDED ONLY BY YOU</Text>
+                <TextInput
+                  value={saveTags}
+                  onChangeText={setSaveTags}
+                  placeholder="Summer, Diwali, Breakfast"
+                  style={styles.saveInput}
+                />
+                <Text style={styles.fieldHelper}>
+                  MealMe never adds tags automatically. Separate multiple tags with commas.
+                </Text>
+
+                <Text style={styles.fieldLabel}>RECIPE PHOTO</Text>
+                <Pressable
+                  style={[
+                    styles.photoChoice,
+                    photoChoice === "upload" && styles.photoChoiceActive,
+                  ]}
+                  onPress={() => setPhotoChoice("upload")}
+                >
+                  <Text style={styles.photoChoiceTitle}>1. Upload Photo</Text>
+                  <Text style={styles.photoChoiceText}>Use your real dish photo first.</Text>
+                </Pressable>
+                <Pressable
+                  style={[
+                    styles.photoChoice,
+                    photoChoice === "ai" && styles.photoChoiceActive,
+                  ]}
+                  onPress={() => setPhotoChoice("ai")}
+                >
+                  <Text style={styles.photoChoiceTitle}>2. Generate AI Image</Text>
+                  <Text style={styles.photoChoiceText}>Use this when you do not have a photo.</Text>
+                </Pressable>
+
+                <Pressable style={styles.confirmSaveButton} onPress={saveRecipeToBook}>
+                  <Text style={styles.confirmSaveButtonText}>Save to Recipe Book</Text>
+                </Pressable>
+              </Pressable>
+            </Pressable>
+          </Modal>
+
+          <Modal
+            visible={selectedSavedRecipe !== null}
+            animationType="slide"
+            transparent
+            onRequestClose={() => setSelectedSavedRecipe(null)}
+          >
+            <Pressable
+              style={styles.modalBackdrop}
+              onPress={() => setSelectedSavedRecipe(null)}
+            >
+              <Pressable style={styles.recipeDetailSheet} onPress={() => {}}>
+                <View style={styles.sheetHandle} />
+                <Text style={styles.seedCulture}>
+                  {selectedSavedRecipe?.book} · {selectedSavedRecipe?.shelf}
+                </Text>
+                <Text style={styles.recipeDetailTitle}>{selectedSavedRecipe?.title}</Text>
+                {selectedSavedRecipe?.tags.length ? (
+                  <View style={styles.tagRow}>
+                    {selectedSavedRecipe.tags.map((tag) => (
+                      <View key={tag} style={styles.tagPill}>
+                        <Text style={styles.tagPillText}>{tag}</Text>
+                      </View>
+                    ))}
+                  </View>
+                ) : null}
+                <Text style={styles.recipeSectionLight}>Ingredients</Text>
+                {selectedSavedRecipe?.recipe.ingredients.map((item, index) => (
+                  <Text key={index} style={styles.recipeDetailBody}>• {item}</Text>
+                ))}
+                <Text style={styles.recipeSectionLight}>Method</Text>
+                {selectedSavedRecipe?.recipe.method.map((item, index) => (
+                  <Text key={index} style={styles.recipeDetailBody}>{index + 1}. {item}</Text>
+                ))}
+                <Pressable
+                  style={styles.closeDetailButton}
+                  onPress={() => setSelectedSavedRecipe(null)}
+                >
+                  <Text style={styles.closeDetailText}>Close</Text>
+                </Pressable>
               </Pressable>
             </Pressable>
           </Modal>
@@ -613,17 +985,7 @@ export default function App() {
 
               <Pressable
                 style={styles.saveButton}
-                onPress={() => {
-                  if (!isAuthenticated) {
-                    setAuthModalOpen(true);
-                    return;
-                  }
-
-                  Alert.alert(
-                    "Library loop",
-                    "Recipe persistence will be connected in the library loop."
-                  );
-                }}
+                onPress={handleSavePress}
               >
                 <Text style={styles.saveButtonText}>Save to library</Text>
               </Pressable>
@@ -720,6 +1082,286 @@ const styles = StyleSheet.create({
     color: "#A65C3A",
     fontWeight: "800",
     fontSize: 12,
+  },
+  bookGrid: {
+    gap: 14,
+  },
+  bookCard: {
+    borderRadius: 24,
+    padding: 22,
+    minHeight: 180,
+    justifyContent: "space-between",
+  },
+  bookKicker: {
+    color: "rgba(255,255,255,0.72)",
+    fontSize: 10,
+    fontWeight: "900",
+    letterSpacing: 1.3,
+  },
+  bookTitle: {
+    marginTop: 10,
+    color: "#FFFFFF",
+    fontSize: 26,
+    fontWeight: "900",
+  },
+  bookSubtitle: {
+    marginTop: 7,
+    color: "rgba(255,255,255,0.82)",
+    fontSize: 13,
+    lineHeight: 19,
+  },
+  bookFooter: {
+    marginTop: 22,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  bookCount: {
+    color: "#FFFFFF",
+    fontSize: 12,
+    fontWeight: "800",
+  },
+  bookArrow: {
+    color: "#FFFFFF",
+    fontSize: 22,
+    fontWeight: "700",
+  },
+  backLink: {
+    color: "#A65C3A",
+    fontWeight: "900",
+    fontSize: 13,
+    marginBottom: 12,
+  },
+  librarySearch: {
+    marginTop: 18,
+    marginBottom: 18,
+    backgroundColor: "#FFF9F0",
+    borderWidth: 1,
+    borderColor: "#E1D5C5",
+    borderRadius: 16,
+    paddingHorizontal: 15,
+    paddingVertical: 13,
+    color: "#332A25",
+  },
+  emptyBookCard: {
+    marginTop: 8,
+    padding: 22,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderStyle: "dashed",
+    borderColor: "#D8C8B7",
+    backgroundColor: "#FFF9F0",
+  },
+  emptyBookTitle: {
+    color: "#2C241F",
+    fontWeight: "900",
+    fontSize: 19,
+  },
+  emptyBookText: {
+    marginTop: 7,
+    color: "#75675E",
+    fontSize: 13,
+    lineHeight: 19,
+  },
+  emptyBookButton: {
+    marginTop: 16,
+    alignSelf: "flex-start",
+    borderRadius: 999,
+    backgroundColor: "#2C241F",
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+  },
+  emptyBookButtonText: {
+    color: "#FFF9F0",
+    fontWeight: "900",
+    fontSize: 12,
+  },
+  shelfSection: {
+    marginTop: 22,
+  },
+  shelfHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 10,
+  },
+  shelfTitle: {
+    color: "#2C241F",
+    fontWeight: "900",
+    fontSize: 20,
+  },
+  shelfCount: {
+    color: "#8C7A6D",
+    fontWeight: "800",
+    fontSize: 12,
+  },
+  shelfRow: {
+    paddingRight: 18,
+    gap: 12,
+  },
+  savedRecipeCard: {
+    width: 220,
+    borderRadius: 20,
+    overflow: "hidden",
+    borderWidth: 1,
+    borderColor: "#E6D9C9",
+    backgroundColor: "#FFF9F0",
+  },
+  recipePhoto: {
+    height: 130,
+    backgroundColor: "#E9DDD0",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  recipePhotoIcon: {
+    fontSize: 28,
+    color: "#9C6C55",
+  },
+  recipePhotoLabel: {
+    marginTop: 7,
+    color: "#8A7568",
+    fontSize: 11,
+    fontWeight: "700",
+  },
+  savedRecipeBody: {
+    padding: 14,
+  },
+  savedRecipeTitle: {
+    color: "#2C241F",
+    fontWeight: "900",
+    fontSize: 17,
+  },
+  savedRecipeSource: {
+    marginTop: 4,
+    color: "#866F61",
+    fontSize: 12,
+    fontWeight: "700",
+  },
+  tagRow: {
+    marginTop: 10,
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 6,
+  },
+  tagPill: {
+    borderRadius: 999,
+    backgroundColor: "#F1E6D9",
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+  },
+  tagPillText: {
+    color: "#6F5548",
+    fontSize: 10,
+    fontWeight: "800",
+  },
+  saveSheet: {
+    maxHeight: "92%",
+    backgroundColor: "#FFF9F0",
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    paddingHorizontal: 22,
+    paddingTop: 10,
+    paddingBottom: 34,
+  },
+  fieldLabel: {
+    marginTop: 15,
+    marginBottom: 7,
+    color: "#8C6552",
+    fontWeight: "900",
+    fontSize: 10,
+    letterSpacing: 0.8,
+  },
+  readOnlyField: {
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: "#E3D6C7",
+    backgroundColor: "#F8F1E8",
+    padding: 13,
+  },
+  readOnlyFieldText: {
+    color: "#2C241F",
+    fontWeight: "800",
+  },
+  choiceWrap: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 7,
+  },
+  choicePill: {
+    borderWidth: 1,
+    borderColor: "#DCCDBB",
+    borderRadius: 999,
+    paddingHorizontal: 11,
+    paddingVertical: 8,
+    backgroundColor: "#FFFFFF",
+  },
+  choicePillActive: {
+    borderColor: "#A65C3A",
+    backgroundColor: "#F4E3D8",
+  },
+  choicePillText: {
+    color: "#6F6157",
+    fontWeight: "800",
+    fontSize: 11,
+  },
+  choicePillTextActive: {
+    color: "#8A442A",
+  },
+  saveInput: {
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: "#E3D6C7",
+    backgroundColor: "#FFFFFF",
+    paddingHorizontal: 13,
+    paddingVertical: 12,
+    color: "#2C241F",
+  },
+  fieldHelper: {
+    marginTop: 6,
+    color: "#918075",
+    fontSize: 10,
+    lineHeight: 15,
+  },
+  photoChoice: {
+    borderRadius: 15,
+    borderWidth: 1,
+    borderColor: "#E3D6C7",
+    backgroundColor: "#FFFFFF",
+    padding: 13,
+    marginBottom: 8,
+  },
+  photoChoiceActive: {
+    borderColor: "#A65C3A",
+    backgroundColor: "#F8EEE5",
+  },
+  photoChoiceTitle: {
+    color: "#2C241F",
+    fontWeight: "900",
+    fontSize: 13,
+  },
+  photoChoiceText: {
+    marginTop: 3,
+    color: "#806F64",
+    fontSize: 11,
+  },
+  confirmSaveButton: {
+    marginTop: 18,
+    backgroundColor: "#2C241F",
+    borderRadius: 16,
+    paddingVertical: 15,
+    alignItems: "center",
+  },
+  confirmSaveButtonText: {
+    color: "#FFF9F0",
+    fontWeight: "900",
+    fontSize: 14,
+  },
+  recipeSectionLight: {
+    marginTop: 18,
+    marginBottom: 5,
+    color: "#5B463B",
+    fontWeight: "900",
+    fontSize: 13,
   },
   heroCard: {
     backgroundColor: "#FFF9F0",
