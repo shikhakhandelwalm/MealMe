@@ -526,7 +526,15 @@ export default function App() {
     setIsGeneratingRecipeImage(true);
 
     try {
-      const response = await fetch("/api/generate-recipe-image", {
+      const browserLocation =
+        Platform.OS === "web" ? (globalThis as any).location : null;
+      const imageApiUrl =
+        browserLocation?.hostname === "localhost" ||
+        browserLocation?.hostname === "127.0.0.1"
+          ? "http://localhost:3000/api/generate-recipe-image"
+          : "/api/generate-recipe-image";
+
+      const response = await fetch(imageApiUrl, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
