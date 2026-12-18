@@ -8,14 +8,17 @@
     "ios": "expo start --ios",
     "android": "expo start --android",
     "web": "expo start --web",
-    "ui": "expo start"
+    "ui": "expo start",
+    "ai": "node server.mjs"
   },
   "dependencies": {
     "expo": "~57.0.1",
     "expo-audio": "~57.0.5",
     "expo-status-bar": "~57.0.0",
     "react": "19.2.3",
-    "react-native": "0.86.0"
+    "react-native": "0.86.0",
+    "react-dom": "19.2.3",
+    "react-native-web": "~0.21.0"
   },
   "devDependencies": {
     "@types/react": "~19.2.2",

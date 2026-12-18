@@ -130,89 +130,25 @@ const formatDuration = (milliseconds = 0) => {
   return `${minutes}:${seconds}`;
 };
 
-const RECIPE_ACTIONS = [
-  "add",
-  "mix",
-  "stir",
-  "cook",
-  "boil",
-  "fry",
-  "bake",
-  "heat",
-  "pour",
-  "blend",
-  "whisk",
-  "serve",
-  "simmer",
-  "roast",
-  "chop",
-  "slice",
-  "cut",
-];
+const apiBase = process.env.EXPO_PUBLIC_MEALME_API_URL || "http://127.0.0.1:8787";
 
-const RECIPE_UNITS = [
-  "cup",
-  "cups",
-  "tablespoon",
-  "tablespoons",
-  "tbsp",
-  "teaspoon",
-  "teaspoons",
-  "tsp",
-  "gram",
-  "grams",
-  "kg",
-  "ml",
-  "liter",
-  "litre",
-  "pinch",
-  "handful",
-  "piece",
-  "pieces",
-  "clove",
-  "cloves",
-];
-
-const structureTranscriptLocally = (source: string): RecipeDraft => {
-  const parts = source
-    .trim()
-    .split(/[.!?\n]+/)
-    .map((part) => part.replace(/\s+/g, " ").trim())
-    .filter(Boolean);
-
-  const hasAction = (part: string) => {
-    const lower = part.toLowerCase();
-    return RECIPE_ACTIONS.some((action) => lower.includes(action));
-  };
-
-  const looksLikeIngredient = (part: string) => {
-    const lower = part.toLowerCase();
-    const hasUnit = RECIPE_UNITS.some((unit) => lower.includes(unit));
-    const hasNumber = /\d/.test(part);
-    return hasUnit || hasNumber;
-  };
-
-  const ingredients = parts
-    .filter((part) => looksLikeIngredient(part) && !hasAction(part))
-    .slice(0, 24);
-
-  const method = parts
-    .filter((part) => hasAction(part))
-    .slice(0, 12);
-
-  return {
-    title: "Recipe preview",
-    ingredients:
-      ingredients.length > 0
-        ? ingredients
-        : ["Review the transcript and add ingredients before saving."],
-    method: method.length > 0 ? method : parts.slice(0, 8),
-    pairing:
-      /tea|coffee|juice|lassi|smoothie|lemonade|drink/i.test(source)
-        ? "Serve at your preferred temperature."
-        : "Serve fresh; pairing can be personalized later.",
-  };
-};
+async function requestAI(path: string, body: FormData | string) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 105000);
+  try {
+    const response = await fetch(apiBase + path, {
+      method: "POST", body, signal: controller.signal,
+      headers: typeof body === "string"
+        ? {"X-MealMe":"1", "Content-Type":"application/json"}
+        : {"X-MealMe":"1"},
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Please retry.");
+    return data;
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 export default function App() {
   const recorder = useAudioRecorder(MEALME_RECORDING_OPTIONS);
@@ -250,18 +186,11 @@ export default function App() {
   const [pendingSaveAfterAuth, setPendingSaveAfterAuth] = useState(false);
   const [librarySearch, setLibrarySearch] = useState("");
 
-  const transcriptVersion = useRef(0);
-  const webSpeechRecognitionRef = useRef<any>(null);
-  const webSpeechSupportedRef = useRef(false);
+  const [generating, setGenerating] = useState(false);
+  const [questions, setQuestions] = useState<string[]>([]);
+  const busy = generating || isTranscribing;
 
   useEffect(() => {
-    if (Platform.OS === "web") {
-      const browser = globalThis as any;
-      webSpeechSupportedRef.current = Boolean(
-        browser.SpeechRecognition || browser.webkitSpeechRecognition
-      );
-    }
-
     (async () => {
       const permission = await AudioModule.requestRecordingPermissionsAsync();
 
@@ -305,125 +234,26 @@ export default function App() {
     setLanguagePickerOpen(false);
   };
 
-  // This is the contract the STT layer will call in the next loop.
-  // The transcript stays untouched; detected language is metadata only.
-  const applyTranscriptionResult = (
-    text: string,
-    detectedCode?: string
-  ) => {
-    setTranscript(text);
-
-    if (selectedLanguage.code === "auto") {
-      const detected = LANGUAGE_OPTIONS.find(
-        (language) => language.code === detectedCode
-      );
-      setDetectedLanguage(detected ?? null);
-      setIsDetectingLanguage(false);
-    }
-  };
-
-  const startWebSpeechRecognition = () => {
-    if (Platform.OS !== "web") return true;
-
-    const browser = globalThis as any;
-    const SpeechRecognition =
-      browser.SpeechRecognition || browser.webkitSpeechRecognition;
-
-    if (!SpeechRecognition) {
-      setTranscriptionError(
-        "Live speech-to-text is not available in this browser. Try the latest Chrome, Edge, or Safari, or type the transcript manually."
-      );
-      return false;
-    }
-
+  const transcribe = async () => {
+    if (!audioUri || busy || hasTranscript) return;
+    setIsTranscribing(true);
+    setTranscriptionError(null);
     try {
-      const recognition = new SpeechRecognition();
-      recognition.continuous = true;
-      recognition.interimResults = true;
-
-      const browserLocale =
-        browser.navigator?.language && typeof browser.navigator.language === "string"
-          ? browser.navigator.language
-          : "en-US";
-      const recognitionLocale =
-        selectedLanguage.code === "auto"
-          ? browserLocale
-          : selectedLanguage.locale || browserLocale;
-
-      recognition.lang = recognitionLocale;
-
-      recognition.onstart = () => {
-        setIsTranscribing(true);
-        setTranscriptionError(null);
-
-        if (selectedLanguage.code === "auto") {
-          const languageCode = recognitionLocale.split("-")[0];
-          const browserLanguage = LANGUAGE_OPTIONS.find(
-            (language) => language.code === languageCode
-          );
-          setDetectedLanguage(browserLanguage ?? null);
-        }
-      };
-
-      recognition.onresult = (event: any) => {
-        let finalText = "";
-        let interimText = "";
-
-        for (let index = 0; index < event.results.length; index += 1) {
-          const result = event.results[index];
-          const text = result?.[0]?.transcript || "";
-
-          if (result.isFinal) {
-            finalText += `${text} `;
-          } else {
-            interimText += text;
-          }
-        }
-
-        const liveTranscript = `${finalText}${interimText}`.trim();
-        if (liveTranscript) {
-          setTranscript(liveTranscript);
-        }
-      };
-
-      recognition.onerror = (event: any) => {
-        const code = event?.error || "unknown";
-        const friendly =
-          code === "not-allowed" || code === "service-not-allowed"
-            ? "Microphone or speech-recognition permission was blocked. Allow microphone access for MealMe and try again."
-            : code === "no-speech"
-            ? "I couldn't hear speech clearly. Try again and speak a little closer to the microphone."
-            : `Speech-to-text stopped (${code}). You can retry or edit the transcript manually.`;
-
-        setTranscriptionError(friendly);
-        setIsTranscribing(false);
-      };
-
-      recognition.onend = () => {
-        setIsTranscribing(false);
-      };
-
-      webSpeechRecognitionRef.current = recognition;
-      recognition.start();
-      return true;
-    } catch {
-      setTranscriptionError(
-        "MealMe couldn't start live speech-to-text. Refresh the page and allow microphone access, then try again."
-      );
-      setIsTranscribing(false);
-      return false;
-    }
-  };
-
-  const stopWebSpeechRecognition = () => {
-    if (Platform.OS !== "web") return;
-
-    try {
-      webSpeechRecognitionRef.current?.stop?.();
-    } catch {
-      // Recognition may already have stopped. The transcript is still preserved.
+      const form = new FormData();
+      form.append("hint", selectedLanguage.label);
+      if (Platform.OS === "web") {
+        const blob = await (await fetch(audioUri)).blob();
+        form.append("file", blob, blob.type.includes("mp4") ? "voice.mp4" : "voice.webm");
+      } else {
+        const ios = Platform.OS === "ios";
+        form.append("file", {uri:audioUri, name:ios ? "voice.wav" : "voice.m4a",
+          type:ios ? "audio/wav" : "audio/mp4"} as any);
+      }
+      const result = await requestAI("/transcribe", form);
+      setTranscript(result.text);
+    } catch (error) {
+      setTranscriptionError(error instanceof Error ? error.message : "Please retry transcription.");
     } finally {
-      webSpeechRecognitionRef.current = null;
       setIsTranscribing(false);
     }
   };
@@ -438,28 +268,16 @@ export default function App() {
       setDetectedLanguage(null);
       setIsDetectingLanguage(false);
 
-      if (Platform.OS === "web") {
-        const speechStarted = startWebSpeechRecognition();
-        if (!speechStarted) {
-          return;
-        }
-      }
-
       await recorder.prepareToRecordAsync();
       recorder.record();
     } catch {
-      if (Platform.OS === "web") {
-        stopWebSpeechRecognition();
-      }
+
       Alert.alert("Couldn't start recording", "Please try again.");
     }
   };
 
   const stopRecording = async () => {
     try {
-      if (Platform.OS === "web") {
-        stopWebSpeechRecognition();
-      }
 
       await recorder.stop();
       const uri = recorder.uri ?? null;
@@ -479,16 +297,24 @@ export default function App() {
   };
 
   const handleTranscriptChange = (value: string) => {
-    transcriptVersion.current += 1;
+    setTranscriptionError(null);
     setTranscript(value);
   };
 
-  const generateRecipe = () => {
-    if (!hasTranscript || isTranscribing) return;
-    if (hasGeneratedRecipe && !transcriptChangedAfterGeneration) return;
-
-    setRecipe(structureTranscriptLocally(transcript));
-    setGeneratedFrom(transcript);
+  const generateRecipe = async () => {
+    if (!hasTranscript || busy || (hasGeneratedRecipe && !transcriptChangedAfterGeneration)) return;
+    setGenerating(true);
+    setTranscriptionError(null);
+    try {
+      const draft = await requestAI("/recipe", JSON.stringify({transcript}));
+      setRecipe(draft);
+      setQuestions(draft.questions);
+      setGeneratedFrom(transcript);
+    } catch (error) {
+      setTranscriptionError(error instanceof Error ? error.message : "Please retry generation.");
+    } finally {
+      setGenerating(false);
+    }
   };
 
   const suggestBook = (): RecipeBookName => {
@@ -714,9 +540,7 @@ export default function App() {
             {formatDuration(recorderState.durationMillis)}
           </Text>
           <Text style={styles.recordingHint}>
-            {Platform.OS === "web"
-              ? "Speak naturally. MealMe is turning your voice into a live transcript."
-              : "Capture the recipe naturally. MealMe will preserve the conversation before structuring it."}
+            Speak naturally. After stopping, choose Transcribe to send the recording to OpenAI.
           </Text>
           <View style={styles.recordingLanguagePill}>
             <Text style={styles.recordingLanguageText}>
@@ -774,7 +598,7 @@ export default function App() {
               MealMe turns it into a recipe.
             </Text>
 
-            <Pressable style={styles.micButton} onPress={startRecording}>
+            <Pressable style={styles.micButton} disabled={busy} onPress={startRecording}>
               <Text style={styles.micIcon}>●</Text>
             </Pressable>
             <Text style={styles.tapLabel}>Tap to record</Text>
@@ -792,12 +616,11 @@ export default function App() {
 
             {selectedLanguage.code === "auto" ? (
               <Text style={styles.languageHelper}>
-                MealMe will identify the language after recording. You can choose
-                one manually anytime.
+                Mix languages naturally or select a language hint.
               </Text>
             ) : (
               <Text style={styles.languageHelper}>
-                Recording will use {selectedLanguage.label}. Tap above to change it.
+                Language hint · {selectedLanguage.label}. Tap above to change it.
               </Text>
             )}
           </View>
@@ -1235,30 +1058,28 @@ export default function App() {
           <View style={styles.sectionHeader}>
             <Text style={styles.sectionTitle}>Transcript</Text>
             {audioUri ? (
-              <Pressable onPress={rerecord}>
+              <Pressable disabled={busy} onPress={rerecord}>
                 <Text style={styles.secondaryAction}>Re-record</Text>
               </Pressable>
             ) : null}
           </View>
 
-          {audioUri && Platform.OS === "web" && !transcriptionError ? (
-            <View style={styles.previewModeCard}>
-              <Text style={styles.previewModeTitle}>Speech-to-text captured</Text>
-              <Text style={styles.previewModeText}>
-                Review the transcript below before generating the recipe. You can edit any word MealMe heard incorrectly.
-              </Text>
-            </View>
-          ) : null}
+          {audioUri && !hasTranscript && (
+            <Pressable disabled={busy} onPress={transcribe} style={styles.generateButton}>
+              <Text style={styles.generateButtonText}>{isTranscribing ? "Transcribing…" : "Transcribe with OpenAI"}</Text>
+            </Pressable>
+          )}
+          <Text style={styles.languageHelper}>
+            Transcribe sends audio to OpenAI. Generate sends the edited text. Only share recordings with permission.
+          </Text>
 
           {transcriptionError ? (
             <View style={styles.transcriptionErrorCard}>
-              <Text style={styles.transcriptionErrorTitle}>Transcription needs help</Text>
+              <Text style={styles.transcriptionErrorTitle}>Please try again</Text>
               <Text style={styles.transcriptionErrorText}>
                 {transcriptionError}
               </Text>
-              <Text style={styles.transcriptionErrorHint}>
-                Re-record, choose a language manually, or type the transcript below.
-              </Text>
+
             </View>
           ) : null}
 
@@ -1270,7 +1091,7 @@ export default function App() {
                 ? "Transcribing your recipe…"
                 : "Your transcript will appear here. You can also type or paste a recipe to test the flow."
             }
-            editable={!isTranscribing}
+            editable={!busy}
             multiline
             textAlignVertical="top"
             style={styles.transcriptInput}
@@ -1286,22 +1107,22 @@ export default function App() {
             onPress={generateRecipe}
             disabled={
               !hasTranscript ||
-              isTranscribing ||
+              busy ||
               (hasGeneratedRecipe && !transcriptChangedAfterGeneration)
             }
             style={({ pressed }) => [
               styles.generateButton,
               (!hasTranscript ||
-                isTranscribing ||
+                busy ||
                 (hasGeneratedRecipe && !transcriptChangedAfterGeneration)) &&
                 styles.generateButtonDisabled,
               pressed && styles.generateButtonPressed,
             ]}
           >
-            <Text style={styles.generateButtonText}>{primaryLabel}</Text>
+            <Text style={styles.generateButtonText}>{generating ? "Generating…" : primaryLabel}</Text>
           </Pressable>
 
-          {hasGeneratedRecipe ? (
+          {hasGeneratedRecipe && !transcriptChangedAfterGeneration ? (
             <View style={styles.recipeCard}>
               <Text style={styles.recipeLabel}>RECIPE PREVIEW</Text>
               <Text style={styles.recipeTitle}>{recipe.title}</Text>
@@ -1319,9 +1140,8 @@ export default function App() {
                   {index + 1}. {step}
                 </Text>
               ))}
-
-              <Text style={styles.recipeSectionTitle}>Pairing</Text>
-              <Text style={styles.recipeLine}>{recipe.pairing}</Text>
+              {!!recipe.pairing && <Text style={styles.recipeLine}>Pairing · {recipe.pairing}</Text>}
+              {questions.map((q, i) => <Text key={i} style={styles.changedNote}>Please check · {q}</Text>)}
 
               <Pressable
                 style={styles.saveButton}
