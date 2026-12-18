@@ -1,23 +1,24 @@
-# MealMe · multilingual capture prototype
+# MealMe · local Mac prototype
 
-Use Node 22.13+ on your Mac. Run npm install. In one terminal set OPENAI_API_KEY
-in the shell using a secret manager and run npm run ai. Never put the key in
-Expo public variables, Git, or the browser. API calls may incur charges.
+No API key, account, or paid service is needed. Use the browser on the same Mac as the server.
+Install Node.js 22.13+ (22 LTS), Python 3.12 and [Ollama](https://ollama.com/download/mac).
+Open Ollama. In Terminal from the extracted project folder run:
 
-In another terminal run npm run web and open http://localhost:8081.
-If the port changes set APP_ORIGIN to the exact origin on the server.
-The local server also works on the iOS simulator. A physical phone needs
-EXPO_PUBLIC_MEALME_API_URL pointing at a reachable protected HTTPS service.
-This loopback server has no user authentication or quota controls. Do not
-expose it publicly. Add authentication, rate limits and spending controls first.
+```sh
+bash start-local.sh
+```
 
-Record with permission, stop, then tap Transcribe with OpenAI. Review the
-transcript before Generate recipe. Alternatively paste text directly.
-Audio and confirmed text go to OpenAI in separate requests. The local
-server does not save them. Recipe books are in memory only.
+Allow several GB of disk space and internet for initial downloads. Keep the terminal open.
+Visit http://localhost:8081 on this Mac. Press Ctrl+C to stop. Repeat the command to restart.
+Keep .venv and node_modules out of Git. Use a short clip first. Do not expose the development server publicly.
 
-Run node --test server.test.mjs for mocked API checks.
-For a live check record "Do chamach suji daalo, sorry teen, aur halka golden
-hone tak roast karo." Verify the transcript retains the correction, ingredients
-list 3 chamach, method preserves light golden and no invented time is added.
-Edit three to four, regenerate and verify the change before saving.
+1. Record with permission and stop. Click Transcribe locally. Faster Whisper small runs on the CPU.
+2. Check amounts and corrections, especially for language switches. If needed clear the text, select Hindi or Punjabi and retry. You may also paste text.
+3. Generate uses local Qwen 2.5 3B via Ollama. Check the English draft, edit the transcript and regenerate if needed.
+4. Recipe books only last for the current session. Keep your own copy of precious recordings and recipes.
+
+Try “Do chamach suji daalo, sorry teen, aur halka golden hone tak roast karo.”
+Check for 3 chamach, light golden and no invented timing. Test with real family voices before relying on results.
+
+Tests: node --test server.test.mjs (mocked models). Local endpoints use loopback ports 8787 and 11434.
+Phone support is outside this prototype. No hosted fallback or image generation.

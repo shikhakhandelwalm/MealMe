@@ -14,7 +14,25 @@ timing and sensory cues. Never invent ingredients, quantities, steps, times or s
 Use an empty pairing unless explicitly mentioned. Put unresolved ambiguities or missing
 critical details in questions. If no recipe is present return empty title and arrays.`;
 
-export function server(api = fetch, key = process.env.OPENAI_API_KEY) {
+import {execFile} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
+
+function whisper(bytes, hint) {
+  return new Promise((resolve,reject)=>{
+    const child=execFile(process.env.MEALME_PYTHON || '.venv/bin/python',
+      [fileURLToPath(new URL('./transcribe.py',import.meta.url)),hint],
+      {timeout:290000},(error,stdout)=>{
+        if(error) return reject(error);
+        try {resolve(JSON.parse(stdout.split("MEALME_RESULT=")[1]));}
+        catch(e){reject(e);}
+      });
+    child.stdin.on('error',reject);
+    child.stdin.end(bytes);
+  });
+}
+
+export function server(api=fetch, transcribe=whisper) {
+  let busy=false;
   return createServer(async (req,res)=>{
     const send = (status,data)=>{
       res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});
@@ -31,9 +49,8 @@ export function server(api = fetch, key = process.env.OPENAI_API_KEY) {
     }
     if(req.method!=='POST'||req.headers['x-mealme']!=='1'||!['/transcribe','/recipe'].includes(req.url))
       return send(404,{error:'Unknown request'});
-    if(!key) return send(503,{error:'Set OPENAI_API_KEY on the MealMe server.'});
     const audio = req.url==='/transcribe';
-    let body, endpoint;
+    let body, hint;
     try {
       const chunks=[];
       let size=0;
@@ -47,42 +64,38 @@ export function server(api = fetch, key = process.env.OPENAI_API_KEY) {
         const form=await new Response(bytes,{headers:{'Content-Type':req.headers['content-type']}}).formData();
         const file=form.get('file');
         if(!file?.size || !/\.(wav|webm|mp4|m4a|mp3)$/i.test(file.name)) throw Error();
-        body=new FormData();
-        body.append('file',file);
-        body.append('model','gpt-4o-transcribe');
-        const hint=String(form.get('hint')||'automatic').slice(0,60);
-        body.append('prompt','Transcribe verbatim without translating. Language hint: '+hint+
-          '. Cooking conversation may switch between Hindi, Punjabi and English. Preserve amounts and corrections.');
-        endpoint='audio/transcriptions';
+        hint=String(form.get('hint')||'auto');
+        if(!['auto','hi','pa','en','fr','es'].includes(hint)) throw Error();
+        body=Buffer.from(await file.arrayBuffer());
       } else {
         const {transcript}=JSON.parse(bytes.toString());
-        if(typeof transcript!=='string'||!transcript.trim()||transcript.length>20000) throw Error();
-        body=JSON.stringify({model:'gpt-4.1-mini',store:false,
-          messages:[{role:'developer',content:instructions},{role:'user',content:transcript}],
-          response_format:{type:'json_schema',json_schema:{name:'recipe',strict:true,schema}}});
-        endpoint='chat/completions';
+        if(typeof transcript!=='string'||!transcript.trim()||transcript.length>8000) throw Error();
+        body=JSON.stringify({model:'qwen2.5:3b',stream:false,format:schema,
+          options:{temperature:0,num_ctx:8192},
+          messages:[{role:'system',content:instructions},{role:'user',content:transcript}]});
       }
-    } catch {return send(400,{error:'Check your audio file or enter a shorter, nonempty transcript.'});}
+    } catch {return send(400,{error:'Check the audio file or enter 1–8000 characters.'});}
+    if(busy) return send(429,{error:'Another recipe is processing. Please retry shortly.'});
+    busy=true;
     try {
-      const headers={Authorization:'Bearer '+key};
-      if(!audio) headers['Content-Type']='application/json';
-      const response=await api('https://api.openai.com/v1/'+endpoint,
-        {method:'POST',headers,body,signal:AbortSignal.timeout(90000)});
+      if(audio){
+        const text=await transcribe(body,hint);
+        if(!text.trim()) return send(422,{error:'No clear speech detected. Try again or type the recipe.'});
+        return send(200,{text});
+      }
+      const response=await api('http://127.0.0.1:11434/api/chat',
+        {method:'POST',redirect:'error',headers:{'Content-Type':'application/json'},body,signal:AbortSignal.timeout(290000)});
       if(!response.ok) throw Error();
       const data=await response.json();
-      if(audio){
-        if(!data.text?.trim()) return send(422,{error:'No clear speech detected. Try again or type the recipe.'});
-        return send(200,{text:data.text.trim()});
-      }
-      const choice=data.choices[0];
-      if(choice.finish_reason!=='stop') throw Error();
-      const draft=JSON.parse(choice.message.content);
+      if(!data.done || data.done_reason==='length') throw Error();
+      const draft=JSON.parse(data.message.content);
       if(!schema.required.every(k=>properties[k].type==='string'?typeof draft[k]==='string':
         Array.isArray(draft[k])&&draft[k].every(item=>typeof item==='string'))) throw Error();
       if(!draft.title.trim()||!draft.method.length||!draft.ingredients.length)
         return send(422,{error:'Please add ingredients and cooking instructions to the transcript.'});
       send(200,draft);
-    } catch {send(502,{error:'AI request failed. Check server credentials, quota and connection, then retry.'});}
+    } catch {send(502,{error:audio?'Check the local Whisper installation or try a shorter clip.':'Start Ollama and check that qwen2.5:3b is installed. Then retry.'});}
+    finally {busy=false;}
   });
 }
 if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href)

@@ -61,7 +61,7 @@ type RecipeBookName =
   | "Friends"
   | "Festivals";
 
-type PhotoChoice = "none" | "upload" | "ai";
+type PhotoChoice = "none" | "upload";
 
 type SavedRecipe = {
   id: string;
@@ -130,11 +130,11 @@ const formatDuration = (milliseconds = 0) => {
   return `${minutes}:${seconds}`;
 };
 
-const apiBase = process.env.EXPO_PUBLIC_MEALME_API_URL || "http://127.0.0.1:8787";
+const apiBase = "http://127.0.0.1:8787";
 
 async function requestAI(path: string, body: FormData | string) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 105000);
+  const timer = setTimeout(() => controller.abort(), 310000);
   try {
     const response = await fetch(apiBase + path, {
       method: "POST", body, signal: controller.signal,
@@ -182,7 +182,6 @@ export default function App() {
   const [saveTags, setSaveTags] = useState("");
   const [photoChoice, setPhotoChoice] = useState<PhotoChoice>("none");
   const [saveImageUri, setSaveImageUri] = useState<string | null>(null);
-  const [isGeneratingRecipeImage, setIsGeneratingRecipeImage] = useState(false);
   const [pendingSaveAfterAuth, setPendingSaveAfterAuth] = useState(false);
   const [librarySearch, setLibrarySearch] = useState("");
 
@@ -240,7 +239,7 @@ export default function App() {
     setTranscriptionError(null);
     try {
       const form = new FormData();
-      form.append("hint", selectedLanguage.label);
+      form.append("hint", selectedLanguage.code);
       if (Platform.OS === "web") {
         const blob = await (await fetch(audioUri)).blob();
         form.append("file", blob, blob.type.includes("mp4") ? "voice.mp4" : "voice.webm");
@@ -352,7 +351,6 @@ export default function App() {
     setSaveTags("");
     setPhotoChoice("none");
     setSaveImageUri(null);
-    setIsGeneratingRecipeImage(false);
     setSaveModalOpen(true);
   };
 
@@ -404,55 +402,6 @@ export default function App() {
     };
 
     input.click();
-  };
-
-  const generateRecipeImage = async () => {
-    const title = saveRecipeName.trim();
-    if (!title) {
-      Alert.alert("Recipe name needed", "Give the recipe a name before generating its image.");
-      return;
-    }
-
-    setIsGeneratingRecipeImage(true);
-
-    try {
-      const browserLocation =
-        Platform.OS === "web" ? (globalThis as any).location : null;
-      const imageApiUrl =
-        browserLocation?.hostname === "localhost" ||
-        browserLocation?.hostname === "127.0.0.1"
-          ? "http://localhost:3000/api/generate-recipe-image"
-          : "/api/generate-recipe-image";
-
-      const response = await fetch(imageApiUrl, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          recipeName: title,
-          ingredients: recipe.ingredients,
-        }),
-      });
-
-      const result = await response.json();
-
-      if (!response.ok || !result?.imageDataUrl) {
-        throw new Error(result?.error || "Image generation failed.");
-      }
-
-      setSaveImageUri(result.imageDataUrl);
-      setPhotoChoice("ai");
-    } catch (error) {
-      const message =
-        error instanceof Error
-          ? error.message
-          : "MealMe couldn't generate the image.";
-      Alert.alert(
-        "Couldn't generate recipe image",
-        `${message}\n\nIf you're testing locally, use the deployed PWA so the secure image-generation API is available.`
-      );
-    } finally {
-      setIsGeneratingRecipeImage(false);
-    }
   };
 
   const handleSavePress = () => {
@@ -540,7 +489,7 @@ export default function App() {
             {formatDuration(recorderState.durationMillis)}
           </Text>
           <Text style={styles.recordingHint}>
-            Speak naturally. After stopping, choose Transcribe to send the recording to OpenAI.
+            Speak naturally. After stopping, choose Transcribe to process the recording on your computer.
           </Text>
           <View style={styles.recordingLanguagePill}>
             <Text style={styles.recordingLanguageText}>
@@ -881,7 +830,7 @@ export default function App() {
                   style={styles.saveInput}
                 />
 
-                <Text style={styles.fieldLabel}>BOOK · AI SUGGESTED, EDITABLE</Text>
+                <Text style={styles.fieldLabel}>BOOK · SUGGESTED, EDITABLE</Text>
                 <View style={styles.choiceWrap}>
                   {RECIPE_BOOKS.map((book) => (
                     <Pressable
@@ -904,7 +853,7 @@ export default function App() {
                   ))}
                 </View>
 
-                <Text style={styles.fieldLabel}>SHELF / SOURCE · AI SUGGESTED, EDITABLE</Text>
+                <Text style={styles.fieldLabel}>SHELF / SOURCE · SUGGESTED, EDITABLE</Text>
                 <TextInput
                   value={saveShelf}
                   onChangeText={setSaveShelf}
@@ -933,7 +882,7 @@ export default function App() {
                       resizeMode="cover"
                     />
                     <Text style={styles.photoPreviewCaption}>
-                      {photoChoice === "upload" ? "Uploaded photo" : "AI-generated from recipe name + ingredients"}
+                      Uploaded photo
                     </Text>
                   </View>
                 ) : null}
@@ -945,28 +894,12 @@ export default function App() {
                   ]}
                   onPress={uploadRecipePhoto}
                 >
-                  <Text style={styles.photoChoiceTitle}>1. Upload Photo</Text>
+                  <Text style={styles.photoChoiceTitle}>Upload Photo</Text>
                   <Text style={styles.photoChoiceText}>
                     Choose an image file from your device. You can replace it anytime before saving.
                   </Text>
                 </Pressable>
 
-                <Pressable
-                  style={[
-                    styles.photoChoice,
-                    photoChoice === "ai" && styles.photoChoiceActive,
-                    isGeneratingRecipeImage && styles.photoChoiceDisabled,
-                  ]}
-                  disabled={isGeneratingRecipeImage}
-                  onPress={generateRecipeImage}
-                >
-                  <Text style={styles.photoChoiceTitle}>
-                    {isGeneratingRecipeImage ? "Generating image…" : "2. Generate AI Image"}
-                  </Text>
-                  <Text style={styles.photoChoiceText}>
-                    MealMe uses the recipe name and ingredients to create a food image.
-                  </Text>
-                </Pressable>
 
                 <Pressable style={styles.confirmSaveButton} onPress={saveRecipeToBook}>
                   <Text style={styles.confirmSaveButtonText}>Save to Recipe Book</Text>
@@ -1066,11 +999,11 @@ export default function App() {
 
           {audioUri && !hasTranscript && (
             <Pressable disabled={busy} onPress={transcribe} style={styles.generateButton}>
-              <Text style={styles.generateButtonText}>{isTranscribing ? "Transcribing…" : "Transcribe with OpenAI"}</Text>
+              <Text style={styles.generateButtonText}>{isTranscribing ? "Transcribing…" : "Transcribe locally"}</Text>
             </Pressable>
           )}
           <Text style={styles.languageHelper}>
-            Transcribe sends audio to OpenAI. Generate sends the edited text. Only share recordings with permission.
+            Audio and recipe text are processed on this computer. Review the transcript before generating.
           </Text>
 
           {transcriptionError ? (
